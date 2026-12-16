@@ -31,6 +31,8 @@ KCM.SimpleKCM {
     property var cfg_worklogSprintBoardIdDefault
     property var cfg_worklogRemainingModeDefault
     property var cfg_worklogDebugDefault
+    property var cfg_worklogPanelViewDefault
+    property var cfg_worklogPanelRefreshMinutesDefault
 
     property string cfg_worklogViewMode: "9h"
     property alias  cfg_worklogPopupWidth:        popupW.value
@@ -50,12 +52,16 @@ KCM.SimpleKCM {
     property alias  cfg_worklogSprintBoardId:     sprintBoardIdSpin.value
     property string cfg_worklogRemainingMode:     "api"
     property alias  cfg_worklogDebug:             debugCheck.checked
+    property string cfg_worklogPanelView:         "today"
+    property alias  cfg_worklogPanelRefreshMinutes: panelRefreshSpin.value
 
     ButtonGroup { id: viewGroup }
 
     ButtonGroup { id: sprintStrategyGroup }
 
     ButtonGroup { id: remainingModeGroup }
+
+    ButtonGroup { id: panelViewGroup }
 
     Kirigami.FormLayout {
         RowLayout {
@@ -117,6 +123,63 @@ KCM.SimpleKCM {
             to: 24
             stepSize: 1
         }
+
+        // -------- Panel (compact) view --------
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Vista del panel")
+        }
+
+        ColumnLayout {
+            Kirigami.FormData.label: i18n("Muestra:")
+            spacing: 2
+            RadioButton {
+                ButtonGroup.group: panelViewGroup
+                text: i18n("Hoy — horas cargadas hoy y barra contra el objetivo diario")
+                checked: page.cfg_worklogPanelView === "today"
+                onToggled: if (checked) page.cfg_worklogPanelView = "today"
+            }
+            RadioButton {
+                ButtonGroup.group: panelViewGroup
+                text: i18n("Semana — mini-barras de lunes a viernes")
+                checked: page.cfg_worklogPanelView === "week"
+                onToggled: if (checked) page.cfg_worklogPanelView = "week"
+            }
+            RadioButton {
+                ButtonGroup.group: panelViewGroup
+                text: i18n("Anillos — Sprint (tiempo) y Horas (cargadas)")
+                checked: page.cfg_worklogPanelView === "rings"
+                onToggled: if (checked) page.cfg_worklogPanelView = "rings"
+            }
+            RadioButton {
+                ButtonGroup.group: panelViewGroup
+                text: i18n("Solo el ícono")
+                checked: page.cfg_worklogPanelView === "icon"
+                onToggled: if (checked) page.cfg_worklogPanelView = "icon"
+            }
+        }
+
+        SpinBox {
+            id: panelRefreshSpin
+            Kirigami.FormData.label: i18n("Actualizar cada (min):")
+            from: 0
+            to: 240
+            stepSize: 5
+        }
+
+        Label {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 420
+            wrapMode: Text.WordWrap
+            opacity: 0.65
+            text: i18n("La rueda del mouse sobre el widget cambia de vista. Un punto rojo avisa "
+                     + "que el sprint va atrasado (85% del tiempo o más con menos del 99% de las "
+                     + "horas cargadas). Pasá el mouse para ver el resumen. Con 0 minutos solo se "
+                     + "actualiza al iniciar y al usar el popup. En modo Jira/Clockify las vistas "
+                     + "usan las horas de Jira; las de Clockify aparecen en el resumen.")
+        }
+
+        Item { Kirigami.FormData.isSection: true }
 
         TextField {
             id: jqlField

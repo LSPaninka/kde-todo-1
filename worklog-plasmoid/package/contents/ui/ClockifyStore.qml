@@ -39,6 +39,11 @@ QtObject {
     property var tags: []       // [{id, name}]
     property var entries: []    // [{id, started, durationSec, description, projectId, projectName, projectColor, tagIds, tagNames, billable}]
 
+    // Week (Sunday 00:00, ms) that `entries` actually holds — set only when a
+    // fetch succeeds (the panel summary snapshots current-week data only).
+    property real loadedWeekStartMs: 0
+    property real _pendingWeekStartMs: 0
+
     // Always reads fresh from KCfg so the user changing the key in the
     // config dialog takes effect on the next request. Don't cache.
     function _apiKey() {
@@ -250,6 +255,7 @@ QtObject {
             }
             var startMs = _startOfDay(new Date(weekStartDate.getTime())).getTime();
             var endMs   = startMs + 7 * 24 * 60 * 60 * 1000;
+            store._pendingWeekStartMs = startMs;
             var url = "https://api.clockify.me/api/v1/workspaces/" + workspaceId +
                       "/user/" + userId + "/time-entries" +
                       "?start=" + encodeURIComponent(_toUtcIso(new Date(startMs))) +
@@ -297,6 +303,7 @@ QtObject {
             }
             out.sort(function(a, b) { return a.started - b.started; });
             store.entries = out;
+            store.loadedWeekStartMs = store._pendingWeekStartMs;
             store.lastFetchedAt = Date.now();
             store.loading = false;
             store._bump();

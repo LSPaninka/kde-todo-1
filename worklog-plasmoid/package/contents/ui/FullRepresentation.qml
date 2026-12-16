@@ -906,7 +906,17 @@ Item {
     Connections {
         target: full.plasmoidItem || null
         function onExpandedChanged() {
-            if (!full.plasmoidItem.expanded) return;
+            if (!full.plasmoidItem.expanded) {
+                // The stores hold one week, shared with the panel summary,
+                // which needs the current one. If the popup was left on
+                // another week, come back to the current week on close.
+                var now = full._sundayOf(new Date());
+                if (full.currentWeekStart.getTime() !== now.getTime()) {
+                    full.currentWeekStart = now;
+                    full.syncNow();
+                }
+                return;
+            }
             full._refreshCurrentBottomView();
         }
     }

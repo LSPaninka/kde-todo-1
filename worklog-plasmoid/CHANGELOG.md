@@ -1,5 +1,24 @@
 # Changelog — Jira / Clockify Worklog Calendar
 
+## 1.1.0 — Panel views, summary tooltip and sprint alert
+
+- The compact (panel) representation now has four views, chosen in
+  *General → Vista del panel* (`worklogPanelView`) or with the mouse wheel:
+  **Hoy** (hours today + bar vs the daily target, heatmap colors),
+  **Semana** (Mon–Fri mini bars, today underlined), **Anillos** (mini
+  Sprint/Horas rings) and **Ícono**. Vertical panels get stacked layouts.
+- Native tooltip with today / week (Mon–Fri) / sprint summary, errors and the
+  last update time.
+- Red alert dot when the sprint is ≥85% through with <99% of the hours logged
+  (the condition that makes the Horas ring blink); it gets its own room on
+  data views instead of covering them.
+- New `WorklogSummary.qml` keeps a snapshot of the **current** week, so
+  navigating the popup to another week never changes the panel. It loads on
+  startup and every `worklogPanelRefreshMinutes` (default 15, 0 = off) while
+  the popup is closed. The stores now record `loadedWeekStartMs` (the week
+  their data belongs to), and the popup returns to the current week when it
+  closes.
+
 ## 1.0.0 — Port to KDE Plasma 6 (Qt 6)
 
 - `metadata.desktop` → `metadata.json` (`X-Plasma-API-Minimum-Version: 6.0`).
