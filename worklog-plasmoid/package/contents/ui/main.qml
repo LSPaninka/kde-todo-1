@@ -34,6 +34,7 @@ PlasmoidItem {
 
     compactRepresentation: CompactRepresentation {
         plasmoidItem: root
+        summary: _summary
     }
 
     toolTipMainText: {
@@ -41,20 +42,9 @@ PlasmoidItem {
         if (root.source === "jira-clockify") return i18n("Jira / Clockify Worklog");
         return i18n("Jira Worklog Calendar");
     }
-    toolTipSubText: {
-        var parts = [];
-        if ((root.source === "jira" || root.source === "jira-clockify") && _jira) {
-            if (_jira.loading) parts.push(i18n("Jira: cargando…"));
-            else if (_jira.lastError) parts.push(i18n("Jira: %1", _jira.lastError));
-            else parts.push(i18np("%1 worklog Jira", "%1 worklogs Jira", _jira.totalCount()));
-        }
-        if ((root.source === "clockify" || root.source === "jira-clockify") && _clockify) {
-            if (_clockify.loading) parts.push(i18n("Clockify: cargando…"));
-            else if (_clockify.lastError) parts.push(i18n("Clockify: %1", _clockify.lastError));
-            else parts.push(i18np("%1 entry Clockify", "%1 entries Clockify", _clockify.totalCount()));
-        }
-        return parts.join("  ·  ");
-    }
+    // Hoy / semana / sprint summary (+ errors, last update) — see
+    // WorklogSummary.tooltipText().
+    toolTipSubText: (_summary.version, _summary.tooltipText())
 
     JiraWorklogStore {
         id: _jira
@@ -69,6 +59,15 @@ PlasmoidItem {
         plasmoidApi: Plasmoid
     }
 
+    // Current-week snapshot + sprint alert behind the panel views/tooltip.
+    WorklogSummary {
+        id: _summary
+        plasmoidApi: Plasmoid
+        plasmoidItem: root
+        jiraStore: _jira
+        clockifyStore: _clockify
+    }
+
     Component.onCompleted: {
         _jira.plasmoidApi     = Plasmoid;
         _clockify.plasmoidApi = Plasmoid;
@@ -76,6 +75,10 @@ PlasmoidItem {
         _jira.init();
         _clockify.init();
         _google.init();
+        // Load the current week now, so the panel has data even if the
+        // popup is never opened.
+        _summary.plasmoidApi = Plasmoid;
+        _summary.start();
         // Apply the pinned state on startup.
         root.hideOnWindowDeactivate = !root.pinned;
     }
@@ -85,5 +88,7 @@ PlasmoidItem {
         function onWorklogPinnedChanged() {
             root.hideOnWindowDeactivate = !Plasmoid.configuration.worklogPinned;
         }
+        // A different source needs that source's current week.
+        function onWorklogSourceChanged() { _summary.refresh(); }
     }
 }

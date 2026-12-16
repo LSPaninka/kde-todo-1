@@ -44,9 +44,33 @@ popup abierto hasta que se vuelva a tocar (toggle de
 
 ---
 
-## Vista compacta
+## Vista compacta (panel)
 
-Un solo ícono de calendario en el panel. Clic abre el popup.
+Cuatro vistas; se eligen en *General → Vista del panel* o girando la **rueda
+del mouse** sobre el widget (Hoy → Semana → Anillos → Ícono → Hoy). Clic abre
+el popup.
+
+| Vista | Qué muestra |
+|---|---|
+| **Hoy** (default) | Horas cargadas hoy (`5h30`) y una barra contra el *objetivo diario*, con la escala del heatmap (rojo → amarillo a la mitad → verde al 100%). |
+| **Semana** | Cinco mini-barras, **lunes a viernes**: altura = horas / objetivo, mismo color; hoy subrayado, días futuros atenuados. |
+| **Anillos** | Mini anillos **Sprint** (% de tiempo transcurrido) y **Horas** (% cargado), con los mismos colores y parpadeo que los del popup. |
+| **Ícono** | El ícono de calendario de siempre. |
+
+- **Tooltip** (pasando el mouse): horas de hoy contra el objetivo, total de la
+  semana (L–V, más el fin de semana si hubo), estado del sprint, errores y
+  hora de la última actualización.
+- **Punto rojo**: el sprint va **atrasado** — 85% del tiempo o más con menos
+  del 99% de las horas cargadas (la misma condición que hace parpadear el
+  anillo *Horas*). En las vistas con datos el punto tiene su propio lugar y no
+  tapa números ni anillos.
+- En modo **Jira / Clockify** las vistas usan las horas de **Jira**; las de
+  Clockify aparecen en el tooltip. En modo **Clockify** usan Clockify.
+- **Datos siempre de la semana actual**: el panel carga la semana al iniciar
+  Plasma y la refresca cada *N* minutos (*General → Actualizar cada*, 15 por
+  defecto; 0 = solo al iniciar y al usar el popup). Mientras el popup está
+  abierto no la recarga por su cuenta, y al cerrarlo el popup vuelve a la
+  semana actual si habías navegado a otra.
 
 ---
 
@@ -63,6 +87,8 @@ Un solo ícono de calendario en el panel. Clic abre el popup.
 | Máx. issues picker | 50 | |
 | Mostrar título Jira | off | si está on, los bloques Jira muestran `CP-XXXX: título`; off muestra solo `CP-XXXX` |
 | Logs | on | activa `console.log` para los stores Jira y Clockify |
+| Vista del panel | `Hoy` | `Hoy`, `Semana`, `Anillos` o `Solo el ícono` (también con la rueda del mouse) |
+| Actualizar cada (min) | 15 | recarga de la semana actual y del sprint para el panel; 0 = desactivado |
 
 ### Pestaña *Jira*
 

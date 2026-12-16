@@ -43,6 +43,10 @@ QtObject {
     property int version: 0
 
     property real currentWeekStartMs: 0   // 00:00 of Sunday of the week being shown
+    // Week (Sunday 00:00, ms) that `worklogs` actually holds. Only set once a
+    // fetch succeeds, so it never points at a week whose data didn't arrive.
+    // The panel summary uses it to snapshot only current-week data.
+    property real loadedWeekStartMs: 0
 
     property string lastDebugLog: ""
     property bool hasDebugLog: false
@@ -196,6 +200,7 @@ QtObject {
             }
             out.sort(function(a, b) { return a.started - b.started; });
             store.worklogs = out;
+            store.loadedWeekStartMs = weekStartMs;
             store.lastFetchedAt = Date.now();
             store.loading = false;
             store._bump();

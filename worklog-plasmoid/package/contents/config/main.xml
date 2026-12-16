@@ -102,6 +102,16 @@
             <min>0</min>
             <max>24</max>
         </entry>
+        <entry name="worklogPanelView" type="String">
+            <label>What the panel (compact) view shows: "today" (hours today + bar vs the daily target), "week" (Mon-Fri mini bars), "rings" (mini Sprint/Horas rings) or "icon". The mouse wheel over the widget cycles through them.</label>
+            <default>today</default>
+        </entry>
+        <entry name="worklogPanelRefreshMinutes" type="Int">
+            <label>How often (minutes) the panel reloads the current week and the sprint in the background. 0 = only on startup / when the popup is used.</label>
+            <default>15</default>
+            <min>0</min>
+            <max>240</max>
+        </entry>
         <entry name="worklogIssueJql" type="String">
             <label>JQL used to populate the issue picker in the new-worklog modal</label>
             <default>assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC</default>
