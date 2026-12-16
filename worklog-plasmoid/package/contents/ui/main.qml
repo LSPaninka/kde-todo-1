@@ -76,6 +76,7 @@ PlasmoidItem {
         plasmoidApi: Plasmoid
         plasmoidItem: root
         jiraStore: _jira
+        jira2Store: _jira2
         clockifyStore: _clockify
     }
 
@@ -103,5 +104,6 @@ PlasmoidItem {
         }
         // A different source needs that source's current week.
         function onWorklogSourceChanged() { _summary.refresh(); }
+        function onJira2EnabledChanged()  { _summary.refresh(); }
     }
 }

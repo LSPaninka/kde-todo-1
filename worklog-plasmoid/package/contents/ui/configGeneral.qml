@@ -176,7 +176,9 @@ KCM.SimpleKCM {
                      + "que el sprint va atrasado (85% del tiempo o más con menos del 99% de las "
                      + "horas cargadas). Pasá el mouse para ver el resumen. Con 0 minutos solo se "
                      + "actualiza al iniciar y al usar el popup. En modo Jira/Clockify las vistas "
-                     + "usan las horas de Jira; las de Clockify aparecen en el resumen.")
+                     + "usan las horas de Jira; las de Clockify aparecen en el resumen. Con la "
+                     + "segunda instancia de Jira activa, se suman Jira 1 + Jira 2 (los anillos "
+                     + "usan Jira 1).")
         }
 
         Item { Kirigami.FormData.isSection: true }

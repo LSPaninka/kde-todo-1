@@ -18,7 +18,10 @@
  * closes. Sprint info is fetched whenever Jira is configured.
  *
  * "Primary" hours = Clockify in "clockify" mode, Jira otherwise (also in
- * "jira-clockify", where Clockify is shown only in the tooltip).
+ * "jira-clockify", where Clockify is shown only in the tooltip). When the
+ * second Jira instance is enabled (jira2Enabled), Jira hours are the SUM of
+ * both instances — the tooltip shows the breakdown. Sprint figures (rings,
+ * alert) come from the first instance only, like the popup's bottom panel.
  */
 
 import QtQuick
@@ -29,13 +32,16 @@ QtObject {
     property var plasmoidApi: null
     property var plasmoidItem: null     // PlasmoidItem root, for `expanded`
     property var jiraStore: null
+    property var jira2Store: null       // second Jira instance (optional)
     property var clockifyStore: null
 
     // ----- Snapshot of the current week -----
     property real weekStartMs: 0
     property var jiraDays: [0, 0, 0, 0, 0, 0, 0]       // seconds, Sun..Sat
+    property var jira2Days: [0, 0, 0, 0, 0, 0, 0]
     property var clockifyDays: [0, 0, 0, 0, 0, 0, 0]
     property bool hasJiraData: false
+    property bool hasJira2Data: false
     property bool hasClockifyData: false
     property real updatedAt: 0
 
@@ -47,6 +53,7 @@ QtObject {
     readonly property string source: _cfg ? (_cfg.worklogSource || "jira") : "jira"
     readonly property bool usesJira: source === "jira" || source === "jira-clockify"
     readonly property bool usesClockify: source === "clockify" || source === "jira-clockify"
+    readonly property bool usesJira2: usesJira && !!jira2Store && !!_cfg && _cfg.jira2Enabled === true
     readonly property bool primaryIsClockify: source === "clockify"
     readonly property real targetSec:
         Math.max(0.25, Number(_cfg ? _cfg.worklogDailyTargetHours : 8) || 8) * 3600
@@ -69,6 +76,8 @@ QtObject {
         if (!expanded) {
             if (usesJira && jiraStore && jiraConfigured() && !jiraStore.loading)
                 jiraStore.fetchWeek(ws);
+            if (usesJira2 && jira2Configured() && !jira2Store.loading)
+                jira2Store.fetchWeek(ws);
             if (usesClockify && clockifyStore && clockifyStore.ready && !clockifyStore.loading)
                 clockifyStore.fetchWeek(ws);
         }
@@ -81,6 +90,11 @@ QtObject {
         if (!_cfg) return false;
         return !!((_cfg.jiraSite || "").trim() && (_cfg.jiraEmail || "").trim()
                   && (_cfg.jiraToken || "").trim());
+    }
+    function jira2Configured() {
+        if (!_cfg) return false;
+        return !!((_cfg.jira2Site || "").trim() && (_cfg.jira2Email || "").trim()
+                  && (_cfg.jira2Token || "").trim());
     }
 
     property var _refreshTimer: Timer {
@@ -112,6 +126,10 @@ QtObject {
         target: summary.jiraStore
         function onChanged() { summary._capture(); }
     }
+    property var _jira2Conn: Connections {
+        target: summary.jira2Store
+        function onChanged() { summary._capture(); }
+    }
     property var _clockifyConn: Connections {
         target: summary.clockifyStore
         function onChanged() { summary._capture(); }
@@ -125,14 +143,21 @@ QtObject {
         if (weekStartMs !== ws) {
             weekStartMs = ws;
             jiraDays = [0, 0, 0, 0, 0, 0, 0];
+            jira2Days = [0, 0, 0, 0, 0, 0, 0];
             clockifyDays = [0, 0, 0, 0, 0, 0, 0];
             hasJiraData = false;
+            hasJira2Data = false;
             hasClockifyData = false;
         }
         if (jiraStore && !jiraStore.loading && jiraStore.loadedWeekStartMs === ws) {
             jiraDays = _perDay(jiraStore.worklogs || [], ws);
             hasJiraData = true;
             updatedAt = jiraStore.lastFetchedAt || Date.now();
+        }
+        if (jira2Store && !jira2Store.loading && jira2Store.loadedWeekStartMs === ws) {
+            jira2Days = _perDay(jira2Store.worklogs || [], ws);
+            hasJira2Data = true;
+            updatedAt = Math.max(updatedAt, jira2Store.lastFetchedAt || 0);
         }
         if (clockifyStore && !clockifyStore.loading && clockifyStore.loadedWeekStartMs === ws) {
             clockifyDays = _perDay(clockifyStore.entries || [], ws);
@@ -162,8 +187,18 @@ QtObject {
     // Queries used by the compact views and the tooltip
     // ------------------------------------------------------------------
 
-    function primaryDays() { return primaryIsClockify ? clockifyDays : jiraDays; }
-    function hasPrimaryData() { return primaryIsClockify ? hasClockifyData : hasJiraData; }
+    // Jira hours per day: instance 1, plus instance 2 when it's enabled.
+    function jiraTotalDays() {
+        if (!(usesJira2 && hasJira2Data)) return jiraDays;
+        var out = [];
+        for (var i = 0; i < 7; i++) out.push(jiraDays[i] + jira2Days[i]);
+        return out;
+    }
+    function primaryDays() { return primaryIsClockify ? clockifyDays : jiraTotalDays(); }
+    function hasPrimaryData() {
+        if (primaryIsClockify) return hasClockifyData;
+        return hasJiraData || (usesJira2 && hasJira2Data);
+    }
     function todayIndex() { return new Date(now).getDay(); }
     function todaySec() { return primaryDays()[todayIndex()]; }
     function todayFraction() { return targetSec > 0 ? todaySec() / targetSec : 0; }
@@ -267,6 +302,7 @@ QtObject {
     function tooltipText() {
         var lines = [];
         var loading = (usesJira && jiraStore && jiraStore.loading)
+                   || (usesJira2 && jira2Store.loading)
                    || (usesClockify && clockifyStore && clockifyStore.loading);
 
         if (!hasPrimaryData()) {
@@ -274,8 +310,11 @@ QtObject {
         } else {
             var pct = Math.round(todayFraction() * 100);
             var today = qsTr("Hoy: %1 / %2 (%3%)").arg(fmt(todaySec())).arg(fmt(targetSec)).arg(pct);
+            var ti = todayIndex();
+            if (!primaryIsClockify && usesJira2 && hasJira2Data)
+                today += "  —  " + qsTr("Jira 1 %1 · Jira 2 %2").arg(fmt(jiraDays[ti])).arg(fmt(jira2Days[ti]));
             if (source === "jira-clockify" && hasClockifyData)
-                today += "  ·  " + qsTr("Clockify %1").arg(fmt(clockifyDays[todayIndex()]));
+                today += "  ·  " + qsTr("Clockify %1").arg(fmt(clockifyDays[ti]));
             lines.push(today);
 
             var week = qsTr("Semana (L–V): %1 / %2").arg(fmt(workdaysSec())).arg(fmt(targetSec * 5));
@@ -295,6 +334,8 @@ QtObject {
 
         if (usesJira && jiraStore && jiraStore.lastError)
             lines.push(qsTr("Jira: %1").arg(jiraStore.lastError));
+        if (usesJira2 && jira2Store.lastError)
+            lines.push(qsTr("Jira 2: %1").arg(jira2Store.lastError));
         if (usesClockify && clockifyStore && clockifyStore.lastError)
             lines.push(qsTr("Clockify: %1").arg(clockifyStore.lastError));
 

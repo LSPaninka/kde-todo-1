@@ -66,6 +66,9 @@ el popup.
   tapa números ni anillos.
 - En modo **Jira / Clockify** las vistas usan las horas de **Jira**; las de
   Clockify aparecen en el tooltip. En modo **Clockify** usan Clockify.
+- Con la **segunda instancia de Jira** activa, *Hoy* y *Semana* suman
+  **Jira 1 + Jira 2** (el tooltip muestra el desglose); los anillos y la alerta
+  de sprint usan Jira 1, igual que el panel inferior del popup.
 - **Datos siempre de la semana actual**: el panel carga la semana al iniciar
   Plasma y la refresca cada *N* minutos (*General → Actualizar cada*, 15 por
   defecto; 0 = solo al iniciar y al usar el popup). Mientras el popup está

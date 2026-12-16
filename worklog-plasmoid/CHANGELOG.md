@@ -18,6 +18,9 @@
   the popup is closed. The stores now record `loadedWeekStartMs` (the week
   their data belongs to), and the popup returns to the current week when it
   closes.
+- With the second Jira instance enabled (`jira2Enabled`), *Hoy* / *Semana*
+  add Jira 1 + Jira 2 (breakdown in the tooltip); the rings and the sprint
+  alert use Jira 1, like the popup's bottom panel.
 
 ## 1.0.0 — Port to KDE Plasma 6 (Qt 6)
 
