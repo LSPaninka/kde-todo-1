@@ -634,7 +634,6 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             PlasmaComponents3.Label {
-                Layout.fillWidth: true
                 text: {
                     var parts = [];
                     if (full._showJira && jiraStore) {
@@ -657,6 +656,23 @@ Item {
                 opacity: 0.7
                 font.pixelSize: Kirigami.Theme.smallFont.pixelSize
             }
+
+            // When the active sprint (first Jira instance) ends.
+            PlasmaComponents3.Label {
+                readonly property string endText: {
+                    var sp = (full._vJira, jiraStore ? jiraStore.currentSprint : null);
+                    if (!sp || !sp.endDate) return "";
+                    var d = new Date(sp.endDate);
+                    if (isNaN(d.getTime())) return "";
+                    // Qt.locale(): in Qt 6 a plain Qt.formatDateTime() gives English day names.
+                    return i18n("Finaliza %1", Qt.locale().toString(d, "ddd dd/MM, hh:mm"));
+                }
+                visible: endText.length > 0
+                text: "·  " + endText
+                opacity: 0.7
+                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+            }
+            Item { Layout.fillWidth: true }
 
             // Combined-mode-only: copy Jira worklogs into Clockify entries.
             // The destination project per Jira instance is configured in

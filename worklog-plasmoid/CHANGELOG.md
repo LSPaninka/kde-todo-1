@@ -1,5 +1,13 @@
 # Changelog — Jira / Clockify Worklog Calendar
 
+## 1.2.1 — Sprint end date in the footer and the tooltip
+
+- The popup footer shows when the active sprint ends, right of the hours
+  label: `Finaliza mié 31/12, 18:00` (local time, first Jira instance).
+- The panel tooltip gets the same line under the sprint summary.
+- Day names are localized via `Qt.locale().toString()` — in Qt 6 a plain
+  `Qt.formatDateTime()` with a format string returns English names.
+
 ## 1.2.0 — Seven more sprint views for the panel
 
 - New panel views for the sprint figures (time elapsed vs hours logged), all

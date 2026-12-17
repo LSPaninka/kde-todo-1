@@ -262,6 +262,14 @@ QtObject {
         if (total <= 0) return 0;
         return Math.max(0, Math.min(100, (jiraStore.sprintConsumedSec | 0) / total * 100));
     }
+    // "Finaliza mié 31/12, 23:59" — sprint end in local time ("" if unknown).
+    function sprintEndText() {
+        if (!hasSprint()) return "";
+        var d = new Date(jiraStore.currentSprint.endDate);
+        if (isNaN(d.getTime())) return "";
+        // Qt.locale(): in Qt 6 a plain Qt.formatDateTime() gives English day names.
+        return qsTr("Finaliza %1").arg(Qt.locale().toString(d, "ddd dd/MM, hh:mm"));
+    }
     function sprintColor(pct) {
         if (pct >= 100) return "#B71C1C";
         if (pct >= 90)  return "#E53935";
@@ -340,6 +348,8 @@ QtObject {
             lines.push(qsTr("Sprint: %1% del tiempo  ·  Horas %2% (%3 quemadas, %4 disponibles)")
                        .arg(Math.round(sprintPct())).arg(Math.round(hoursPct()))
                        .arg(fmt(jiraStore.sprintConsumedSec)).arg(fmt(jiraStore.sprintAvailableSec)));
+            var end = sprintEndText();
+            if (end) lines.push(end);
         }
         if (sprintBehind()) {
             lines.push("⚠ " + qsTr("Sprint atrasado: %1% del tiempo y solo %2% de las horas cargadas.")

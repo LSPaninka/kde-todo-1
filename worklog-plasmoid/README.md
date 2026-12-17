@@ -69,8 +69,10 @@ parte de horas se atenúa si falta la estimación — así nunca se confunde "si
 datos" con un 0% real.
 
 - **Tooltip** (pasando el mouse): horas de hoy contra el objetivo, total de la
-  semana (L–V, más el fin de semana si hubo), estado del sprint, errores y
-  hora de la última actualización.
+  semana (L–V, más el fin de semana si hubo), estado del sprint, cuándo
+  **finaliza** el sprint (`Finaliza mié 31/12, 18:00`), errores y hora de la
+  última actualización. La misma fecha de fin aparece en el pie del popup, a la
+  derecha de las horas de Jira / Clockify.
 - **Punto rojo**: el sprint va **atrasado** — 85% del tiempo o más con menos
   del 99% de las horas cargadas (la misma condición que hace parpadear el
   anillo *Horas*). En las vistas con datos el punto tiene su propio lugar y no
