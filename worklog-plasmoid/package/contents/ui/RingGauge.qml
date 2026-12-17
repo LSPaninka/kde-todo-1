@@ -10,6 +10,8 @@
  *     paleColor at a duration controlled by `intermittent` (1 s vs
  *     1.5 s cycle, plus a hold at the base color).
  *   - Anti-aliased arc drawn with Canvas's lineCap=round.
+ *   - Optional radial tick at `markerValue` (0..100; < 0 = none), used by the
+ *     panel's "ring with mark" view to show the sprint's elapsed time.
  */
 
 import QtQuick
@@ -31,6 +33,10 @@ Item {
     property bool useFadeLoop: false
     property bool intermittent: false   // faster cycle when true
     property string centerLabel: Math.round(displayValue) + "%"
+
+    // Optional tick mark across the ring (off by default).
+    property real markerValue: -1
+    property color markerColor: "white"
 
     // Internal animation state
     property real displayValue: 0       // animated 0..value during startFill
@@ -72,6 +78,8 @@ Item {
         canvas.requestPaint();
     }
     onTrackColorChanged: canvas.requestPaint()
+    onMarkerValueChanged: canvas.requestPaint()
+    onMarkerColorChanged: canvas.requestPaint()
 
     // Fade loop — only one of these is active depending on `useFadeLoop`.
     SequentialAnimation {
@@ -121,6 +129,21 @@ Item {
                 ctx.strokeStyle = ring.animatedColor;
                 ctx.lineWidth = ring.thickness;
                 ctx.lineCap = "round";
+                ctx.stroke();
+            }
+
+            // Tick mark, slightly longer than the ring is thick.
+            if (ring.markerValue >= 0) {
+                var a = -Math.PI / 2 + (Math.max(0, Math.min(100, ring.markerValue)) / 100) * Math.PI * 2;
+                var ext = Math.max(1, ring.thickness * 0.35);
+                var r0 = r - ring.thickness / 2 - ext;
+                var r1 = Math.min(Math.min(width, height) / 2, r + ring.thickness / 2 + ext);
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+                ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+                ctx.strokeStyle = ring.markerColor;
+                ctx.lineWidth = Math.max(1.5, ring.thickness * 0.4);
+                ctx.lineCap = "butt";
                 ctx.stroke();
             }
         }

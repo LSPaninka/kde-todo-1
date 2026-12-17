@@ -1,5 +1,23 @@
 # Changelog — Jira / Clockify Worklog Calendar
 
+## 1.2.0 — Seven more sprint views for the panel
+
+- New panel views for the sprint figures (time elapsed vs hours logged), all
+  in the mouse-wheel cycle and in *General → Vista del panel*: **Barra con
+  marcador** (hours bar colored by pace + a tick at the elapsed time),
+  **Barras apiladas** (optional % drawn inside each bar,
+  `worklogPanelStackedLabels`), **Anillos concéntricos**, **Anillo con marca**,
+  **Termómetros**, **Números** (`72% · 40%`, or the pace delta `−32%` with
+  `worklogPanelNumbersDelta`) and **Velocímetro**.
+- Sprint views (including the original rings) dim and show `—` without an
+  active sprint, and dim the hours part without an estimate, instead of
+  looking like a real 0%.
+- New building blocks: `MiniBar.qml` (bar with a clipped inside label and an
+  optional marker), `MiniSpeedometer.qml`; `RingGauge` gained an optional
+  tick (`markerValue`, off by default — the popup is unchanged).
+- The panel footprint is rounded to whole pixels (text-based views had
+  fractional widths, which renders blurry).
+
 ## 1.1.0 — Panel views, summary tooltip and sprint alert
 
 - The compact (panel) representation now has four views, chosen in

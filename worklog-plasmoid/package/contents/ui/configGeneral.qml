@@ -33,6 +33,8 @@ KCM.SimpleKCM {
     property var cfg_worklogDebugDefault
     property var cfg_worklogPanelViewDefault
     property var cfg_worklogPanelRefreshMinutesDefault
+    property var cfg_worklogPanelStackedLabelsDefault
+    property var cfg_worklogPanelNumbersDeltaDefault
 
     property string cfg_worklogViewMode: "9h"
     property alias  cfg_worklogPopupWidth:        popupW.value
@@ -54,6 +56,8 @@ KCM.SimpleKCM {
     property alias  cfg_worklogDebug:             debugCheck.checked
     property string cfg_worklogPanelView:         "today"
     property alias  cfg_worklogPanelRefreshMinutes: panelRefreshSpin.value
+    property bool   cfg_worklogPanelStackedLabels: false
+    property bool   cfg_worklogPanelNumbersDelta:  false
 
     ButtonGroup { id: viewGroup }
 
@@ -133,29 +137,46 @@ KCM.SimpleKCM {
         ColumnLayout {
             Kirigami.FormData.label: i18n("Muestra:")
             spacing: 2
-            RadioButton {
-                ButtonGroup.group: panelViewGroup
-                text: i18n("Hoy — horas cargadas hoy y barra contra el objetivo diario")
-                checked: page.cfg_worklogPanelView === "today"
-                onToggled: if (checked) page.cfg_worklogPanelView = "today"
-            }
-            RadioButton {
-                ButtonGroup.group: panelViewGroup
-                text: i18n("Semana — mini-barras de lunes a viernes")
-                checked: page.cfg_worklogPanelView === "week"
-                onToggled: if (checked) page.cfg_worklogPanelView = "week"
-            }
-            RadioButton {
-                ButtonGroup.group: panelViewGroup
-                text: i18n("Anillos — Sprint (tiempo) y Horas (cargadas)")
-                checked: page.cfg_worklogPanelView === "rings"
-                onToggled: if (checked) page.cfg_worklogPanelView = "rings"
-            }
-            RadioButton {
-                ButtonGroup.group: panelViewGroup
-                text: i18n("Solo el ícono")
-                checked: page.cfg_worklogPanelView === "icon"
-                onToggled: if (checked) page.cfg_worklogPanelView = "icon"
+
+            // Same order as the mouse-wheel cycle (CompactRepresentation._views).
+            // "sub" marks the views that have an extra option, shown indented.
+            Repeater {
+                model: [
+                    { value: "today",      text: i18n("Hoy — horas cargadas hoy y barra contra el objetivo diario") },
+                    { value: "week",       text: i18n("Semana — mini-barras de lunes a viernes") },
+                    { value: "rings",      text: i18n("Anillos separados — Sprint (tiempo) y Horas (cargadas)") },
+                    { value: "bullet",     text: i18n("Barra con marcador — horas cargadas; la línea marca el tiempo del sprint") },
+                    { value: "stacked",    text: i18n("Barras apiladas — tiempo del sprint arriba, horas abajo"), sub: "stacked" },
+                    { value: "concentric", text: i18n("Anillos concéntricos — exterior: tiempo, interior: horas") },
+                    { value: "ringtick",   text: i18n("Anillo con marca — horas; la marca indica el tiempo del sprint") },
+                    { value: "thermo",     text: i18n("Termómetros — dos barras verticales (tiempo, horas)") },
+                    { value: "numbers",    text: i18n("Números — «72% · 40%»"), sub: "numbers" },
+                    { value: "gauge",      text: i18n("Velocímetro — zona: tiempo del sprint, aguja: horas") },
+                    { value: "icon",       text: i18n("Solo el ícono") }
+                ]
+                delegate: ColumnLayout {
+                    spacing: 0
+                    RadioButton {
+                        ButtonGroup.group: panelViewGroup
+                        text: modelData.text
+                        checked: page.cfg_worklogPanelView === modelData.value
+                        onToggled: if (checked) page.cfg_worklogPanelView = modelData.value
+                    }
+                    CheckBox {
+                        visible: modelData.sub === "stacked"
+                        Layout.leftMargin: Kirigami.Units.gridUnit * 1.5
+                        text: i18n("Mostrar el % adentro de cada barra")
+                        checked: page.cfg_worklogPanelStackedLabels
+                        onToggled: page.cfg_worklogPanelStackedLabels = checked
+                    }
+                    CheckBox {
+                        visible: modelData.sub === "numbers"
+                        Layout.leftMargin: Kirigami.Units.gridUnit * 1.5
+                        text: i18n("Mostrar la diferencia (horas − tiempo, p. ej. «−32%»)")
+                        checked: page.cfg_worklogPanelNumbersDelta
+                        onToggled: page.cfg_worklogPanelNumbersDelta = checked
+                    }
+                }
             }
         }
 
@@ -177,8 +198,9 @@ KCM.SimpleKCM {
                      + "horas cargadas). Pasá el mouse para ver el resumen. Con 0 minutos solo se "
                      + "actualiza al iniciar y al usar el popup. En modo Jira/Clockify las vistas "
                      + "usan las horas de Jira; las de Clockify aparecen en el resumen. Con la "
-                     + "segunda instancia de Jira activa, se suman Jira 1 + Jira 2 (los anillos "
-                     + "usan Jira 1).")
+                     + "segunda instancia de Jira activa, se suman Jira 1 + Jira 2 (las vistas del "
+                     + "sprint usan Jira 1). Las vistas del sprint se atenúan y muestran «—» cuando "
+                     + "no hay sprint activo o falta la estimación de horas.")
         }
 
         Item { Kirigami.FormData.isSection: true }

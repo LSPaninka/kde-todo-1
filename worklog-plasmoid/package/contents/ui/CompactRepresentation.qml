@@ -1,14 +1,28 @@
 /*
  * CompactRepresentation.qml - panel view.
  *
- * Four views, chosen in the config (worklogPanelView) or by turning the
- * mouse wheel over the widget (today → week → rings → icon → today):
+ * Views, chosen in the config (worklogPanelView) or by turning the mouse
+ * wheel over the widget (in _views order, wrapping around):
  *
  *   "today": hours logged today + a bar against the daily target
  *            (red → yellow → green, the month heatmap's ramp).
  *   "week":  five mini bars, Monday..Friday; today is underlined.
- *   "rings": tiny Sprint (time elapsed) and Horas (hours logged) rings.
+ *   Sprint views — "time" = % of the sprint elapsed, "hours" = % of my
+ *   sprint hours logged:
+ *   "rings":      two separate rings (time, hours).
+ *   "bullet":     one bar = hours, colored by pace; a tick marks the time.
+ *   "stacked":    two stacked bars (time over hours); optional % inside
+ *                 each bar (worklogPanelStackedLabels).
+ *   "concentric": outer ring = time, inner ring = hours.
+ *   "ringtick":   one ring = hours (pace color) with a tick at the time.
+ *   "thermo":     two vertical bars (time, hours).
+ *   "numbers":    "72% · 40%", or the pace delta "−32%"
+ *                 (worklogPanelNumbersDelta).
+ *   "gauge":      semicircle; colored zone = time, needle = hours.
  *   "icon":  the plain calendar icon.
+ *
+ * Sprint views without an active sprint render dimmed with "—"; the hours
+ * part is dimmed when there's no estimate (so it never reads as a real 0%).
  *
  * A red dot in the top-right corner flags a sprint that is ≥85% through
  * with less than 99% of the hours logged. Data comes from WorklogSummary;
@@ -29,7 +43,9 @@ Item {
     property var plasmoidItem
     property var summary
 
-    readonly property var _views: ["today", "week", "rings", "icon"]
+    readonly property var _views: ["today", "week", "rings", "bullet", "stacked",
+                                   "concentric", "ringtick", "thermo", "numbers",
+                                   "gauge", "icon"]
     readonly property string view: {
         var v = Plasmoid.configuration.worklogPanelView || "today";
         return _views.indexOf(v) >= 0 ? v : "today";
@@ -45,6 +61,22 @@ Item {
                                                  Kirigami.Theme.textColor.g,
                                                  Kirigami.Theme.textColor.b, 0.18)
 
+    // Shared sprint figures for the sprint views.
+    readonly property bool  _hasSprint: summary ? (_v, summary.hasSprint()) : false
+    readonly property bool  _hasHours:  summary ? (_v, summary.hasHoursData()) : false
+    readonly property real  _timePct:   summary ? (_v, summary.sprintPct()) : 0
+    readonly property real  _hoursPct:  summary ? (_v, summary.hoursPct()) : 0
+    readonly property bool  _behind:    summary ? (_v, summary.sprintBehind()) : false
+    readonly property color _timeColor:  summary ? summary.sprintColor(_timePct) : "#29B6F6"
+    readonly property color _hoursColor: summary ? summary.hoursColor(_hoursPct) : "#81C784"
+    readonly property color _paceColor:  summary ? (_v, summary.paceColor()) : "#81C784"
+    readonly property bool  _stackedLabels: Plasmoid.configuration.worklogPanelStackedLabels === true
+    readonly property bool  _numbersDelta:  Plasmoid.configuration.worklogPanelNumbersDelta === true
+    readonly property real  _dimNoSprint: 0.45
+    readonly property real  _dimNoHours:  0.4
+
+    function _pctText(has, pct) { return has ? Math.round(pct) + "%" : "—"; }
+
     // Alert dot. On data views it gets its own room (right side on a
     // horizontal panel, top on a vertical one) so it never covers numbers or
     // rings; on the plain icon it overlaps the corner, like a badge.
@@ -53,9 +85,11 @@ Item {
     readonly property real _reserve: (_alert && view !== "icon") ? Math.round(_dot * 0.8) : 0
 
     // Size follows the active view along the panel's free axis.
-    readonly property real _contentLength: (viewLoader.item
+    // Whole pixels: text-based views have fractional implicit sizes, which
+    // would leave the panel item on a sub-pixel boundary (blurry).
+    readonly property real _contentLength: Math.ceil((viewLoader.item
         ? (vertical ? viewLoader.item.implicitHeight : viewLoader.item.implicitWidth)
-        : thickness) + _reserve
+        : thickness) + _reserve)
     Layout.minimumWidth:    vertical ? 0 : _contentLength
     Layout.preferredWidth:  vertical ? -1 : _contentLength
     Layout.minimumHeight:   vertical ? _contentLength : 0
@@ -72,10 +106,12 @@ Item {
         anchors.fill: parent
         anchors.rightMargin: compact.vertical ? 0 : compact._reserve
         anchors.topMargin: compact.vertical ? compact._reserve : 0
-        sourceComponent: compact.view === "week"  ? weekView
-                       : compact.view === "rings" ? ringsView
-                       : compact.view === "icon"  ? iconView
-                       : todayView
+        sourceComponent: ({
+            "today": todayView, "week": weekView, "rings": ringsView,
+            "bullet": bulletView, "stacked": stackedView, "concentric": concentricView,
+            "ringtick": ringTickView, "thermo": thermoView, "numbers": numbersView,
+            "gauge": gaugeView, "icon": iconView
+        })[compact.view] || todayView
     }
 
     // Red alert dot (sprint behind), top-right corner, above every view.
@@ -268,6 +304,7 @@ Item {
 
             implicitWidth: compact.vertical ? compact.thickness : 2 * d + gap + 2 * compact.pad
             implicitHeight: compact.vertical ? 2 * d + gap + 2 * compact.pad : compact.thickness
+            opacity: compact._hasSprint ? 1.0 : compact._dimNoSprint
 
             Grid {
                 anchors.centerIn: parent
@@ -295,12 +332,302 @@ Item {
                     useFadeLoop: true
                     intermittent: rings.behind
                     centerLabel: ""
+                    opacity: compact._hasHours ? 1.0 : compact._dimNoHours
                 }
             }
 
             Component.onCompleted: {
                 sprintRing.startFill();
                 hoursRing.startFill();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // "bullet": hours bar (pace color) + tick at the sprint's elapsed time
+    // ------------------------------------------------------------------
+    Component {
+        id: bulletView
+        Item {
+            readonly property real barW: compact.vertical ? compact.thickness - 2 * compact.pad
+                                                          : Math.round(compact.thickness * 1.6)
+            readonly property real barH: Math.max(5, Math.round(compact.thickness * (compact.vertical ? 0.22 : 0.32)))
+            implicitWidth: compact.vertical ? compact.thickness : barW + 2 * compact.pad
+            implicitHeight: compact.vertical ? barH + 2 * compact.pad + 6 : compact.thickness
+            opacity: compact._hasSprint ? 1.0 : compact._dimNoSprint
+
+            MiniBar {
+                anchors.centerIn: parent
+                width: parent.barW
+                height: parent.barH
+                value: compact._hasHours ? compact._hoursPct : 0
+                fillColor: compact._paceColor
+                trackColor: compact._trackColor
+                markerValue: compact._hasSprint ? compact._timePct : -1
+                markerColor: Kirigami.Theme.textColor
+                markerOverhang: Math.max(2, Math.round(parent.barH * 0.4))
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // "stacked": time bar over hours bar (optional % inside each)
+    // ------------------------------------------------------------------
+    Component {
+        id: stackedView
+        Item {
+            id: stacked
+            readonly property bool labels: compact._stackedLabels
+            readonly property real gap: 2
+            readonly property real barH: compact.vertical
+                ? (labels ? Math.max(10, Math.round(compact.thickness * 0.26)) : Math.max(4, Math.round(compact.thickness * 0.14)))
+                : (labels ? Math.max(10, Math.floor((compact.thickness - 2 * compact.pad - gap) / 2))
+                          : Math.max(4, Math.round(compact.thickness * 0.2)))
+            readonly property real barW: compact.vertical ? compact.thickness - 2 * compact.pad
+                                                          : Math.round(compact.thickness * (labels ? 1.7 : 1.5))
+            readonly property int labelPx: Math.max(7, Math.round(barH * 0.72))
+            implicitWidth: compact.vertical ? compact.thickness : barW + 2 * compact.pad
+            implicitHeight: compact.vertical ? 2 * barH + gap + 2 * compact.pad : compact.thickness
+            opacity: compact._hasSprint ? 1.0 : compact._dimNoSprint
+
+            Column {
+                anchors.centerIn: parent
+                spacing: stacked.gap
+                MiniBar {
+                    width: stacked.barW
+                    height: stacked.barH
+                    value: compact._timePct
+                    fillColor: compact._timeColor
+                    trackColor: compact._trackColor
+                    label: stacked.labels ? compact._pctText(compact._hasSprint, compact._timePct) : ""
+                    labelPx: stacked.labelPx
+                    labelColor: Kirigami.Theme.textColor
+                }
+                MiniBar {
+                    width: stacked.barW
+                    height: stacked.barH
+                    value: compact._hasHours ? compact._hoursPct : 0
+                    fillColor: compact._hoursColor
+                    trackColor: compact._trackColor
+                    label: stacked.labels ? compact._pctText(compact._hasHours, compact._hoursPct) : ""
+                    labelPx: stacked.labelPx
+                    labelColor: Kirigami.Theme.textColor
+                    opacity: compact._hasHours ? 1.0 : compact._dimNoHours
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // "concentric": outer ring = time, inner ring = hours
+    // ------------------------------------------------------------------
+    Component {
+        id: concentricView
+        Item {
+            id: conc
+            readonly property real d: compact.thickness - 2 * compact.pad
+            readonly property real t: Math.max(2.5, d * 0.13)
+            readonly property real gapR: Math.max(1, t * 0.45)
+            implicitWidth: compact.vertical ? compact.thickness : d + 2 * compact.pad
+            implicitHeight: compact.vertical ? d + 2 * compact.pad : compact.thickness
+            opacity: compact._hasSprint ? 1.0 : compact._dimNoSprint
+
+            RingGauge {
+                id: outerRing
+                anchors.centerIn: parent
+                diameter: conc.d
+                thickness: conc.t
+                value: compact._timePct
+                baseColor: compact._timeColor
+                trackColor: compact._trackColor
+                useFadeLoop: false
+                centerLabel: ""
+            }
+            RingGauge {
+                id: innerRing
+                anchors.centerIn: parent
+                diameter: Math.max(6, conc.d - 2 * (conc.t + conc.gapR))
+                thickness: conc.t
+                value: compact._hasHours ? compact._hoursPct : 0
+                baseColor: compact._hoursColor
+                paleColor: "#C8E6C9"
+                trackColor: compact._trackColor
+                useFadeLoop: true
+                intermittent: compact._behind
+                centerLabel: ""
+                opacity: compact._hasHours ? 1.0 : compact._dimNoHours
+            }
+            Component.onCompleted: { outerRing.startFill(); innerRing.startFill(); }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // "ringtick": hours ring (pace color) with a tick at the time
+    // ------------------------------------------------------------------
+    Component {
+        id: ringTickView
+        Item {
+            readonly property real d: compact.thickness - 2 * compact.pad
+            implicitWidth: compact.vertical ? compact.thickness : d + 2 * compact.pad
+            implicitHeight: compact.vertical ? d + 2 * compact.pad : compact.thickness
+            opacity: compact._hasSprint ? 1.0 : compact._dimNoSprint
+
+            RingGauge {
+                id: tickRing
+                anchors.centerIn: parent
+                diameter: parent.d
+                thickness: Math.max(2.5, parent.d * 0.16)
+                value: compact._hasHours ? compact._hoursPct : 0
+                baseColor: compact._paceColor
+                trackColor: compact._trackColor
+                useFadeLoop: false
+                centerLabel: ""
+                markerValue: compact._hasSprint ? compact._timePct : -1
+                markerColor: Kirigami.Theme.textColor
+            }
+            Component.onCompleted: tickRing.startFill()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // "thermo": two vertical bars (time, hours)
+    // ------------------------------------------------------------------
+    Component {
+        id: thermoView
+        Item {
+            id: thermo
+            readonly property real barW: Math.max(4, Math.round(compact.thickness / 5))
+            readonly property real gap: Math.max(2, Math.round(barW * 0.6))
+            readonly property real barH: compact.vertical ? Math.round(compact.thickness * 0.6)
+                                                          : compact.thickness - 2 * compact.pad
+            implicitWidth: compact.vertical ? compact.thickness : 2 * barW + gap + 2 * compact.pad
+            implicitHeight: compact.vertical ? barH + 2 * compact.pad : compact.thickness
+            opacity: compact._hasSprint ? 1.0 : compact._dimNoSprint
+
+            Row {
+                anchors.centerIn: parent
+                spacing: thermo.gap
+                MiniBar {
+                    vertical: true
+                    width: thermo.barW
+                    height: thermo.barH
+                    value: compact._timePct
+                    fillColor: compact._timeColor
+                    trackColor: compact._trackColor
+                }
+                MiniBar {
+                    vertical: true
+                    width: thermo.barW
+                    height: thermo.barH
+                    value: compact._hasHours ? compact._hoursPct : 0
+                    fillColor: compact._hoursColor
+                    trackColor: compact._trackColor
+                    opacity: compact._hasHours ? 1.0 : compact._dimNoHours
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // "numbers": "72% · 40%"  or the pace delta "−32%"
+    // ------------------------------------------------------------------
+    Component {
+        id: numbersView
+        Item {
+            id: nums
+            readonly property bool delta: compact._numbersDelta
+            readonly property int px: Math.max(9, Math.min(Kirigami.Theme.defaultFont.pixelSize + 1,
+                                                           Math.round(compact.thickness * (compact.vertical ? 0.26 : 0.4))))
+            readonly property string deltaText: {
+                if (!compact._hasHours) return "—";
+                var d = compact.summary ? (compact._v, compact.summary.deltaPct()) : 0;
+                return d > 0 ? "+" + d + "%" : (d < 0 ? "\u2212" + (-d) + "%" : "0%");
+            }
+            readonly property var layoutItem: delta ? deltaLbl : (compact.vertical ? numCol : numRow)
+            implicitWidth: compact.vertical ? compact.thickness : layoutItem.implicitWidth + 2 * compact.pad
+            implicitHeight: compact.vertical ? layoutItem.implicitHeight + 2 * compact.pad : compact.thickness
+            opacity: compact._hasSprint ? 1.0 : compact._dimNoSprint
+
+            PlasmaComponents3.Label {
+                id: deltaLbl
+                visible: nums.delta
+                anchors.centerIn: parent
+                text: nums.deltaText
+                color: compact._hasHours ? compact._paceColor : Kirigami.Theme.textColor
+                font.bold: true
+                font.pixelSize: nums.px
+            }
+            Row {
+                id: numRow
+                visible: !nums.delta && !compact.vertical
+                anchors.centerIn: parent
+                spacing: 3
+                PlasmaComponents3.Label {
+                    text: compact._pctText(compact._hasSprint, compact._timePct)
+                    color: compact._hasSprint ? compact._timeColor : Kirigami.Theme.textColor
+                    font.bold: true
+                    font.pixelSize: nums.px
+                }
+                PlasmaComponents3.Label {
+                    text: "·"
+                    opacity: 0.6
+                    font.pixelSize: nums.px
+                }
+                PlasmaComponents3.Label {
+                    text: compact._pctText(compact._hasHours, compact._hoursPct)
+                    color: compact._hasHours ? compact._hoursColor : Kirigami.Theme.textColor
+                    font.bold: true
+                    font.pixelSize: nums.px
+                }
+            }
+            Column {
+                id: numCol
+                visible: !nums.delta && compact.vertical
+                anchors.centerIn: parent
+                spacing: 0
+                PlasmaComponents3.Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: compact._pctText(compact._hasSprint, compact._timePct)
+                    color: compact._hasSprint ? compact._timeColor : Kirigami.Theme.textColor
+                    font.bold: true
+                    font.pixelSize: nums.px
+                }
+                PlasmaComponents3.Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: compact._pctText(compact._hasHours, compact._hoursPct)
+                    color: compact._hasHours ? compact._hoursColor : Kirigami.Theme.textColor
+                    font.bold: true
+                    font.pixelSize: nums.px
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // "gauge": semicircle — zone = time, needle = hours
+    // ------------------------------------------------------------------
+    Component {
+        id: gaugeView
+        Item {
+            readonly property real gh: compact.vertical ? Math.round((compact.thickness - 2 * compact.pad) * 0.62)
+                                                        : compact.thickness - 2 * compact.pad
+            readonly property real gw: compact.vertical ? compact.thickness - 2 * compact.pad
+                                                        : Math.round(gh * 1.75)
+            implicitWidth: compact.vertical ? compact.thickness : gw + 2 * compact.pad
+            implicitHeight: compact.vertical ? gh + 2 * compact.pad : compact.thickness
+            opacity: compact._hasSprint ? 1.0 : compact._dimNoSprint
+
+            MiniSpeedometer {
+                anchors.centerIn: parent
+                width: parent.gw
+                height: parent.gh
+                thickness: Math.max(2.5, parent.gh * 0.14)
+                zoneValue: compact._timePct
+                zoneColor: compact._timeColor
+                needleValue: compact._hasHours ? compact._hoursPct : 0
+                showNeedle: compact._hasHours
+                needleColor: Kirigami.Theme.textColor
+                trackColor: compact._trackColor
             }
         }
     }

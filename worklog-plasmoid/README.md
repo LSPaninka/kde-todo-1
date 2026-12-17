@@ -46,16 +46,27 @@ popup abierto hasta que se vuelva a tocar (toggle de
 
 ## Vista compacta (panel)
 
-Cuatro vistas; se eligen en *General → Vista del panel* o girando la **rueda
-del mouse** sobre el widget (Hoy → Semana → Anillos → Ícono → Hoy). Clic abre
-el popup.
+Once vistas; se eligen en *General → Vista del panel* o girando la **rueda
+del mouse** sobre el widget (las recorre en el orden de la tabla y vuelve a
+empezar). Clic abre el popup.
 
 | Vista | Qué muestra |
 |---|---|
 | **Hoy** (default) | Horas cargadas hoy (`5h30`) y una barra contra el *objetivo diario*, con la escala del heatmap (rojo → amarillo a la mitad → verde al 100%). |
 | **Semana** | Cinco mini-barras, **lunes a viernes**: altura = horas / objetivo, mismo color; hoy subrayado, días futuros atenuados. |
-| **Anillos** | Mini anillos **Sprint** (% de tiempo transcurrido) y **Horas** (% cargado), con los mismos colores y parpadeo que los del popup. |
+| **Anillos separados** | Mini anillos **Sprint** (% de tiempo transcurrido) y **Horas** (% cargado), con los mismos colores y parpadeo que los del popup. |
+| **Barra con marcador** | Una barra = horas cargadas; una línea vertical marca el % de tiempo del sprint (dónde *deberías* estar). Verde si vas al día, amarillo si vas un poco atrás, rojo si vas 15 puntos o más atrás. |
+| **Barras apiladas** | Tiempo del sprint arriba, horas abajo, en la misma escala. Opción: **% adentro de cada barra** (legible sobre la parte llena y la vacía). |
+| **Anillos concéntricos** | Un solo círculo: anillo exterior = tiempo, interior = horas. |
+| **Anillo con marca** | Un anillo = horas (color según el ritmo) con una marca en el % de tiempo. |
+| **Termómetros** | Dos barras verticales: tiempo y horas. |
+| **Números** | `72% · 40%` (tiempo · horas). Opción: mostrar la **diferencia** `−32%` (horas − tiempo; verde si ≥ 0, rojo si vas atrasado). |
+| **Velocímetro** | Semicírculo: la zona coloreada es el tiempo del sprint y la aguja las horas; aguja antes del final de la zona = atrasado. |
 | **Ícono** | El ícono de calendario de siempre. |
+
+Las vistas del sprint se **atenúan y muestran `—`** si no hay sprint activo, y la
+parte de horas se atenúa si falta la estimación — así nunca se confunde "sin
+datos" con un 0% real.
 
 - **Tooltip** (pasando el mouse): horas de hoy contra el objetivo, total de la
   semana (L–V, más el fin de semana si hubo), estado del sprint, errores y

@@ -270,6 +270,20 @@ QtObject {
         return "#29B6F6";
     }
 
+    // Hours figure is only meaningful with an estimate behind it; without
+    // one the views show "no data" instead of a misleading 0%.
+    function hasHoursData() { return hasSprint() && sprintTotalSec() > 0; }
+    function hoursColor(pct) { return pct >= 100 ? "#4CAF50" : "#81C784"; }
+
+    // Pace: hours% − time%. ≥ 0 means the hours keep up with the sprint.
+    function deltaPct() { return Math.round(hoursPct() - sprintPct()); }
+    function paceColor() {
+        var d = hoursPct() - sprintPct();
+        if (d >= 0)   return "#66BB6A";   // on pace / ahead
+        if (d > -15)  return "#FBC02D";   // a bit behind
+        return "#E53935";                 // clearly behind
+    }
+
     // Alert: the sprint is ≥85% through and less than 99% of my hours are
     // logged — the same condition that makes the popup's "Horas" ring blink.
     // Requires an estimate (otherwise 0% would always look "behind").

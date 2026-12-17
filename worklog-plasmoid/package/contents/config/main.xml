@@ -147,8 +147,16 @@
             <max>24</max>
         </entry>
         <entry name="worklogPanelView" type="String">
-            <label>What the panel (compact) view shows: "today" (hours today + bar vs the daily target), "week" (Mon-Fri mini bars), "rings" (mini Sprint/Horas rings) or "icon". The mouse wheel over the widget cycles through them.</label>
+            <label>What the panel (compact) view shows: "today" (hours today + bar vs the daily target), "week" (Mon-Fri mini bars), sprint views — "rings" (two rings), "bullet" (hours bar + time marker), "stacked" (two stacked bars), "concentric" (nested rings), "ringtick" (hours ring + time tick), "thermo" (two vertical bars), "numbers" ("72% · 40%"), "gauge" (semicircle zone + needle) — or "icon". The mouse wheel over the widget cycles through them.</label>
             <default>today</default>
+        </entry>
+        <entry name="worklogPanelStackedLabels" type="Bool">
+            <label>"stacked" panel view: draw the percentage inside each bar.</label>
+            <default>false</default>
+        </entry>
+        <entry name="worklogPanelNumbersDelta" type="Bool">
+            <label>"numbers" panel view: show the pace delta (hours% − time%, e.g. "−32%") instead of both percentages.</label>
+            <default>false</default>
         </entry>
         <entry name="worklogPanelRefreshMinutes" type="Int">
             <label>How often (minutes) the panel reloads the current week and the sprint in the background. 0 = only on startup / when the popup is used.</label>
