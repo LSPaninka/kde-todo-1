@@ -36,6 +36,10 @@ Rectangle {
     // "Now", ticked every minute by JiraView so the relative age stays fresh.
     property real now: Date.now()
 
+    // Drag-to-reorder: the list's ListReorder controller and this row's index.
+    property var reorder: null
+    property int rowIndex: -1
+
     // Highlight tint ("" = none).
     readonly property string _hlKind: jira ? (jira.version, jira.highlightFor(issue)) : ""
     readonly property color _hlColor: _hlKind ? jira.highlightColor(_hlKind) : "transparent"
@@ -75,6 +79,8 @@ Rectangle {
     border.width: 1
     border.color: _hlKind ? Qt.rgba(_hlColor.r, _hlColor.g, _hlColor.b, 0.45)
                           : Qt.rgba(1, 1, 1, 0.08)
+    // The row being dragged fades while it's carried.
+    opacity: (reorder && reorder.fromIndex === rowIndex) ? 0.45 : 1.0
 
     // -------- Consumed-hours helpers (calculated strategy) --------
     // remaining = max(0, original - spent), so consumed = min(spent, original)
@@ -284,6 +290,12 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
+
+            ReorderHandle {
+                controller: item.reorder
+                index: item.rowIndex
+                Layout.alignment: Qt.AlignVCenter
+            }
 
             // Issuetype badge
             Rectangle {

@@ -25,7 +25,11 @@ del diálogo de configuración):
   categoría. En la vista compacta del panel, **hover sobre cada cuadrado**
   muestra las tareas pendientes de esa categoría. Ahora además puede
   **sincronizarse de ida y vuelta con Notion** (API HTTP) — ver
-  [`docs/NOTION.md`](docs/NOTION.md).
+  [`docs/NOTION.md`](docs/NOTION.md). Las tareas se **reordenan
+  arrastrando** la manija ≡ de la izquierda (el orden se guarda por
+  categoría; Global mantiene su orden automático) y muestran **hace cuánto
+  se crearon** (`Hace 5min`, `Hace 7h`, `Hace 25d`, `Hace 1m 7d`; la fecha
+  exacta al pasar el mouse).
 - **Jira**: vista de **solo lectura** de las incidencias asignadas a
   tu usuario en Jira Cloud, con hasta **10 categorías** configurables.
   Click en una incidencia abre un **modal de detalle** (tipo, prioridad,
@@ -34,7 +38,9 @@ del diálogo de configuración):
   **Click derecho → «Pasar a TEST QA»** lleva la subtarea por cada estado de
   una ruta configurable. Las subtareas de una HU de tipo *Error* se resaltan en
   rojo tenue y las que mencionan *Sprint* (palabras y color configurables) en
-  cian; cada tarjeta muestra cuándo se creó y hace cuánto.
+  cian; cada tarjeta muestra cuándo se creó y hace cuánto. Las listas se
+  **reordenan arrastrando** la manija ≡ (orden por pestaña, guardado en
+  SQLite; lo nuevo aparece arriba).
   Detalles, JQL de ejemplo y notas de seguridad en
   [`docs/JIRA.md`](docs/JIRA.md).
 - **GitHub Projects**: vista de **solo lectura** de los ítems de un

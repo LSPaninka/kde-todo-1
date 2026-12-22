@@ -31,6 +31,40 @@ Rectangle {
     property color catColor: "#7f8c8d"
     property bool expanded: false
 
+    // Manual ordering (CategoryView): the ListReorder controller and this
+    // row's index. Without a controller (Global view) no grip is shown.
+    property var reorder: null
+    property int rowIndex: -1
+
+    // "Now", ticked every minute by the view, for the relative age.
+    property real now: Date.now()
+
+    // "Hace 5min" / "Hace 7h" / "Hace 25d" / "Hace 1m 7d" (calendar months).
+    function _ageText() {
+        var c = task ? Number(task.createdAt) || 0 : 0;
+        if (c <= 0) return "";
+        var diff = now - c;
+        if (diff < 60000) return i18n("Ahora");
+        var mins = Math.floor(diff / 60000);
+        if (mins < 60) return i18n("Hace %1min", mins);
+        var hours = Math.floor(mins / 60);
+        if (hours < 24) return i18n("Hace %1h", hours);
+        var a = new Date(c), b = new Date(now);
+        var months = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+        var anchor = _addMonths(a, months);
+        if (anchor.getTime() > now) anchor = _addMonths(a, --months);
+        var days = Math.floor((now - anchor.getTime()) / 86400000);
+        if (months <= 0) return i18n("Hace %1d", Math.floor(diff / 86400000));
+        return days > 0 ? i18n("Hace %1m %2d", months, days) : i18n("Hace %1m", months);
+    }
+    // Same day-of-month `n` months later, clamped (31/1 + 1 month → 28/2).
+    function _addMonths(d, n) {
+        var y = d.getFullYear(), m = d.getMonth() + n;
+        var last = new Date(y, m + 1, 0).getDate();
+        return new Date(y, m, Math.min(d.getDate(), last),
+                        d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+    }
+
     // Bumped by the view's "expand all / collapse all" buttons. When it
     // changes, re-read the (now updated) persistent state. New delegates read
     // the persistent state on creation (Component.onCompleted).
@@ -60,6 +94,8 @@ Rectangle {
     implicitHeight: col.implicitHeight + Kirigami.Units.smallSpacing * 2
     radius: 4
     color: Qt.rgba(1, 1, 1, 0.04)
+    // The row being dragged fades while it's carried.
+    opacity: (reorder && reorder.fromIndex === rowIndex) ? 0.45 : 1.0
     border.width: 1
     border.color: Qt.rgba(1, 1, 1, 0.08)
 
@@ -89,6 +125,12 @@ Rectangle {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
 
+            ReorderHandle {
+                controller: item.reorder
+                index: item.rowIndex
+                Layout.alignment: Qt.AlignVCenter
+            }
+
             PlasmaComponents3.CheckBox {
                 checked: item.task ? item.task.done : false
                 onToggled: item.store.toggleTaskDone(item.task.id)
@@ -103,6 +145,21 @@ Rectangle {
                 wrapMode: item.expanded ? Text.WordWrap : Text.NoWrap
                 font.strikeout: item.task && item.task.done
                 opacity: item.task && item.task.done ? 0.6 : 1.0
+            }
+
+            // How long ago it was created; the exact date on hover.
+            PlasmaComponents3.Label {
+                id: ageLabel
+                visible: text.length > 0
+                text: item._ageText()
+                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                opacity: 0.55
+                HoverHandler { id: ageHover }
+                PlasmaComponents3.ToolTip.text: item.task && item.task.createdAt
+                        ? i18n("Creada el %1", Qt.locale().toString(new Date(item.task.createdAt), "dd/MM/yyyy hh:mm"))
+                        : ""
+                PlasmaComponents3.ToolTip.visible: ageHover.hovered
+                PlasmaComponents3.ToolTip.delay: 400
             }
 
             // Jira-link button (left of the priority badge). Same raised style

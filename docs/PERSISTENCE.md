@@ -234,3 +234,29 @@ a inyectar en `Plasmoid.configuration`.
 - **Migración del esquema**: la tabla `schema_version` permite agregar
   migraciones cuando cambie el modelo. No hay nada que hacer hoy si
   estás en `v=1`.
+
+## Esquema v6: fechas y orden manual (v2.3)
+
+- **Bug corregido**: hasta la v2.2 los timestamps de `tasks` (`created_at`,
+  `archived_at`, `updated_at`, `notion_synced_at`) y los `fetched_at` de los
+  cachés se escribían y leían con `x | 0`, que en JavaScript fuerza un entero de
+  **32 bits**; un epoch en milisegundos no entra (es > 2³¹), así que se
+  guardaban solo los 32 bits bajos (una fecha de hoy quedaba como 1969).
+  Además invertía cada ~25 días las comparaciones `updated_at` /
+  `notion_synced_at` de la sincronización con Notion. Ahora se usa
+  `Database._ms()` — **nunca uses `| 0` con timestamps**.
+- **Recuperación** (migración a v6, una sola vez): el valor real es
+  `guardado (mód 2³²) + k·2³²`. Como los ids crecen al crear, se recorren las
+  tareas de la más nueva a la más vieja y a cada una se le asigna la fecha
+  compatible más reciente que no sea posterior a la de la tarea siguiente. Es
+  exacta salvo que entre dos tareas consecutivas haya más de 2³² ms (~49,7
+  días); en ese caso la más vieja queda con una fecha más nueva que la real.
+  `archived_at` / `updated_at` / `notion_synced_at` se recuperan respecto de
+  ahora, sin quedar antes de la creación. Un 0 sigue siendo «sin dato».
+- **Orden manual**: nueva columna `tasks.position` (orden dentro de la
+  categoría, sembrado en la migración por id). `TaskStore.tasksForCategory()`
+  ordena por `position`; las tareas nuevas, restauradas, importadas o que
+  cambian de categoría van al final; `TaskStore.moveTask()` renumera la
+  categoría y lo guarda con `Database.setTaskPositions()` en una transacción.
+  El orden no se sincroniza con Notion (no toca `updated_at`).
+

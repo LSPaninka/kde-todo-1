@@ -629,6 +629,54 @@ QtObject {
     }
 
     // ------------------------------------------------------------------
+    // Manual order of the lists (drag-to-reorder), per tab
+    // ------------------------------------------------------------------
+    // Saved in SQLite (settings "<prefix>.order.<tab>" = JSON array of issue
+    // keys); tab is "cat<N>" for category tabs and "done" for "Hechas".
+    // Issues that aren't in the saved order yet (new ones) come first, in the
+    // order the JQL returned them; then the saved order.
+
+    property var _orders: ({})
+
+    function _orderFor(tab) {
+        if (!_orders.hasOwnProperty(tab)) {
+            var arr = [];
+            if (database && database.ready) {
+                try { arr = JSON.parse(database.getSetting(_sk("order." + tab), "[]")) || []; }
+                catch (e) { arr = []; }
+            }
+            _orders[tab] = arr;
+        }
+        return _orders[tab];
+    }
+
+    function applyOrder(tab, list) {
+        var saved = _orderFor(tab);
+        if (!saved.length) return list;
+        var pos = {};
+        for (var i = 0; i < saved.length; i++) pos[saved[i]] = i;
+        var fresh = [], known = [];
+        for (var j = 0; j < list.length; j++) {
+            if (pos.hasOwnProperty(list[j].key)) known.push(list[j]);
+            else fresh.push(list[j]);
+        }
+        known.sort(function(a, b) { return pos[a.key] - pos[b.key]; });
+        return fresh.concat(known);
+    }
+
+    // Move row `from` to `to` in the tab's displayed (ordered) list and save
+    // the whole resulting order (which also drops keys no longer listed).
+    function moveIssue(tab, orderedKeys, from, to) {
+        var keys = orderedKeys.slice();
+        if (from < 0 || from >= keys.length) return;
+        var k = keys.splice(from, 1)[0];
+        keys.splice(Math.max(0, Math.min(keys.length, to)), 0, k);
+        _orders[tab] = keys;
+        if (database && database.ready) database.setSetting(_sk("order." + tab), JSON.stringify(keys));
+        _bump();
+    }
+
+    // ------------------------------------------------------------------
     // Row highlights
     // ------------------------------------------------------------------
     // "bug":  the issue (or its parent user story) is an Error / Bug.

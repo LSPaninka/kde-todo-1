@@ -327,7 +327,7 @@ QtObject {
             if (remoteChanged && localChanged) {
                 // Conflict → newest wins (epoch-ms comparison; rare path).
                 var remoteMs = Date.parse(page.last_edited_time) || 0;
-                if (remoteMs >= (local.updatedAt | 0)) {
+                if (remoteMs >= (Number(local.updatedAt) || 0)) {
                     tasks.applyRemoteUpsert(remote); pulled++;
                 } else {
                     pushUpdates.push({ taskId: local.id, pageId: page.id });

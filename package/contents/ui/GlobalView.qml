@@ -32,6 +32,15 @@ Item {
     function _setExpanded(id, v) { _expandOverrides[id] = v; }
     function _expandAll(v) { _expandDefault = v; _expandOverrides = ({}); _expandSeq++; }
 
+    // Ticks every minute so the rows' "Hace 7h" stays current.
+    property real now: Date.now()
+    Timer {
+        interval: 60 * 1000
+        running: true
+        repeat: true
+        onTriggered: view.now = Date.now()
+    }
+
     CategoryHelper { id: cats }
 
     readonly property int _v: store ? store.version : 0
@@ -172,6 +181,7 @@ Item {
                     ownerView: view
                     catColor: cats.color(modelData ? (modelData.category | 0) : 0)
                     expandSignal: view._expandSeq
+                    now: view.now
                     onEditRequested: (task) => view.editTaskRequested(task)
                     onLinkJiraRequested: (task) => view.linkJiraRequested(task)
                     onOpenJiraRequested: (task) => view.openJiraRequested(task)

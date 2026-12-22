@@ -391,14 +391,30 @@ Item {
                         ListView {
                             id: list
                             spacing: 4
-                            model: (view._v, view.searchText, jira ? view._filterIssues(jira.issuesByJiraCategory(index)) : [])
+                            readonly property string tabKey: "cat" + index
+                            model: (view._v, view.searchText, jira
+                                    ? view._filterIssues(jira.applyOrder(tabKey, jira.issuesByJiraCategory(index))) : [])
                             delegate: JiraIssueItem {
                                 width: list.width
                                 issue: modelData
                                 jira: view.jira
                                 cfgPrefix: view.cfgPrefix
                                 now: view.now
+                                reorder: catReorder
+                                rowIndex: index
                                 onActivated: function(iss) { issueDialog.openFor(iss); }
+                            }
+
+                            // Drag-to-reorder; off while searching (filtered indexes).
+                            ListReorder {
+                                id: catReorder
+                                listView: list
+                                enabled: view.searchText.trim().length === 0
+                                onMoveRequested: (from, to) => {
+                                    var keys = jira.applyOrder(list.tabKey, jira.issuesByJiraCategory(index))
+                                                   .map(function(x) { return x.key; });
+                                    jira.moveIssue(list.tabKey, keys, from, to);
+                                }
                             }
 
                             PlasmaComponents3.Label {
@@ -437,14 +453,28 @@ Item {
                         ListView {
                             id: doneList
                             spacing: 4
-                            model: (view._v, view.searchText, jira ? view._filterIssues(jira.doneIssues) : [])
+                            model: (view._v, view.searchText, jira
+                                    ? view._filterIssues(jira.applyOrder("done", jira.doneIssues)) : [])
                             delegate: JiraIssueItem {
                                 width: doneList.width
                                 issue: modelData
                                 jira: view.jira
                                 cfgPrefix: view.cfgPrefix
                                 now: view.now
+                                reorder: doneReorder
+                                rowIndex: index
                                 onActivated: function(iss) { issueDialog.openFor(iss); }
+                            }
+
+                            ListReorder {
+                                id: doneReorder
+                                listView: doneList
+                                enabled: view.searchText.trim().length === 0
+                                onMoveRequested: (from, to) => {
+                                    var keys = jira.applyOrder("done", jira.doneIssues)
+                                                   .map(function(x) { return x.key; });
+                                    jira.moveIssue("done", keys, from, to);
+                                }
                             }
 
                             PlasmaComponents3.Label {

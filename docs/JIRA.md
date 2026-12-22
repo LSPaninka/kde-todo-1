@@ -11,6 +11,15 @@ El plasmoide *Categorized ToDo* tiene dos modos:
 Este documento explica cómo configurar el modo Jira, qué hace cada
 opción y consideraciones de seguridad.
 
+> **Novedades (v2.3):**
+> - **Orden manual**: arrastrá la manija ≡ de cada tarjeta para reordenar las
+>   pestañas de categorías y «Hechas». El orden se guarda en SQLite por
+>   instancia y por pestaña (tabla `settings`, clave
+>   `<instancia>.order.<pestaña>`, p. ej. `jira.order.cat0`, `jira2.order.done`).
+>   Las incidencias que todavía no ordenaste aparecen **arriba**, en el orden de
+>   la JQL. Mientras hay texto en el buscador no se puede arrastrar (el orden se
+>   aplica a la lista completa).
+
 > **Novedades (v2.2):**
 > - **Click derecho → «Pasar a TEST QA»**: mueve la subtarea por **cada estado**
 >   de una ruta configurable (*Ruta a TEST QA*, por defecto

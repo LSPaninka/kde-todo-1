@@ -15,7 +15,7 @@
         "License": "MIT",
         "Name": "Categorized ToDo",
         "Name[es]": "Lista de tareas por categorías",
-        "Version": "2.2.0",
+        "Version": "2.3.0",
         "Website": "https://github.com/lspaninka/kde-todo-1"
     },
     "KPackageStructure": "Plasma/Applet",

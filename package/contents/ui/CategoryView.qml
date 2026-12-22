@@ -31,6 +31,19 @@ Item {
     // Search vs. quick-add mode for the text field.
     property bool _searchMode: false
 
+    // Ticks every minute so the rows' "Hace 7h" stays current.
+    property real now: Date.now()
+    Timer {
+        interval: 60 * 1000
+        running: true
+        repeat: true
+        onTriggered: view.now = Date.now()
+    }
+
+    // Reordering applies to the full category list; a filtered list's
+    // indexes don't map to it, so the grips hide while a search is active.
+    readonly property bool _filtering: _searchMode && entryField.text.trim().length > 0
+
     // ----- Persistent expand state (survives store bumps) -----
     // Delegates are recreated whenever the model array is reassigned (every
     // store bump). Keeping expansion here — not on the delegate — means
@@ -189,9 +202,23 @@ Item {
                     ownerView: view
                     catColor: cats.color(modelData ? modelData.category : 0)
                     expandSignal: view._expandSeq
+                    reorder: reorderCtl
+                    rowIndex: index
+                    now: view.now
                     onEditRequested: (task) => view.editTaskRequested(task)
                     onLinkJiraRequested: (task) => view.linkJiraRequested(task)
                     onOpenJiraRequested: (task) => view.openJiraRequested(task)
+                }
+
+                // Drag-to-reorder (grip on each row); persisted via TaskStore.
+                ListReorder {
+                    id: reorderCtl
+                    listView: list
+                    enabled: !view._filtering
+                    onMoveRequested: (from, to) => {
+                        var t = view.filtered[from];
+                        if (t) view.store.moveTask(t.id, to);
+                    }
                 }
 
                 PlasmaComponents3.Label {

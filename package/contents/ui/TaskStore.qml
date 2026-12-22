@@ -99,6 +99,8 @@ QtObject {
             notionLastEdited: t.notionLastEdited || "",
             notionSyncedAt: t.notionSyncedAt || 0,
             jiraKey: t.jiraKey || "",
+            // Manual order inside its category (lower = higher in the list).
+            position: t.position | 0,
             subtasks: (t.subtasks || []).map(function(s) {
                 return {
                     id: s.id || 0,
@@ -126,12 +128,49 @@ QtObject {
     // Queries
     // ------------------------------------------------------------------
 
+    // Tasks of a category in their manual order (position, then id).
     function tasksForCategory(catIndex) {
         var out = [];
         for (var i = 0; i < tasks.length; i++) {
             if (tasks[i].category === catIndex) out.push(tasks[i]);
         }
+        out.sort(function(a, b) { return (a.position - b.position) || (a.id - b.id); });
         return out;
+    }
+
+    // Position that puts a task at the end of `catIndex` (excluding `exceptId`).
+    function _endPosition(catIndex, exceptId) {
+        var max = -1;
+        for (var i = 0; i < tasks.length; i++) {
+            var t = tasks[i];
+            if (t.category === catIndex && t.id !== exceptId && t.position > max) max = t.position;
+        }
+        return max + 1;
+    }
+
+    // Drag-to-reorder: move a task to `toIndex` within its category's list
+    // (as returned by tasksForCategory) and renumber that category 0..n-1.
+    // Ordering isn't a content edit, so updatedAt (Notion sync) isn't touched.
+    function moveTask(id, toIndex) {
+        var i = _indexOf(tasks, id);
+        if (i < 0) return;
+        var list = tasksForCategory(tasks[i].category);
+        var from = -1;
+        for (var k = 0; k < list.length; k++) if (list[k].id === id) { from = k; break; }
+        if (from < 0) return;
+        toIndex = Math.max(0, Math.min(list.length - 1, toIndex | 0));
+        if (toIndex === from) return;
+        var moved = list.splice(from, 1)[0];
+        list.splice(toIndex, 0, moved);
+        var changes = [];
+        for (var p = 0; p < list.length; p++) {
+            if (list[p].position !== p) {
+                list[p].position = p;
+                changes.push({ id: list[p].id, position: p });
+            }
+        }
+        if (database && changes.length) database.setTaskPositions(changes);
+        _bump();
     }
 
     function pendingCountForCategory(catIndex) {
@@ -182,6 +221,7 @@ QtObject {
             priority: priority || "M",
             description: description || ""
         });
+        t.position = _endPosition(t.category);
         _touch(t);
         tasks.push(t);
         if (database) database.saveTask(t, false);
@@ -193,7 +233,9 @@ QtObject {
         var i = _indexOf(tasks, id);
         if (i < 0) return;
         var t = tasks[i];
+        var oldCat = t.category;
         for (var k in fields) if (fields.hasOwnProperty(k)) t[k] = fields[k];
+        if (t.category !== oldCat) t.position = _endPosition(t.category, t.id);
         _touch(t);
         tasks[i] = t;
         if (database) database.saveTask(t, false);
@@ -322,6 +364,7 @@ QtObject {
         var t = archived[i];
         t.archivedAt = 0;
         t.done = false;
+        t.position = _endPosition(t.category, t.id);
         _touch(t);
         tasks.push(t);
         archived.splice(i, 1);
@@ -381,6 +424,7 @@ QtObject {
             for (var j = 0; j < t.subtasks.length; j++) {
                 t.subtasks[j].id = _nextId++;
             }
+            t.position = _endPosition(catIndex);
             tasks.push(t);
             if (database) database.saveTask(t, false);
             imported++;
@@ -398,6 +442,7 @@ QtObject {
         for (var i = 0; i < tasks.length; i++) {
             if (tasks[i].category >= newCount) {
                 tasks[i].category = newCount - 1;
+                tasks[i].position = _endPosition(newCount - 1, tasks[i].id);
                 if (database) database.saveTask(tasks[i], false);
                 dirty = true;
             }
@@ -461,7 +506,7 @@ QtObject {
     // Uses two local-clock timestamps only, so it's immune to clock skew
     // between this machine and Notion's servers.
     function notionLocalChanged(t) {
-        return (t.updatedAt | 0) > (t.notionSyncedAt | 0);
+        return (Number(t.updatedAt) || 0) > (Number(t.notionSyncedAt) || 0);
     }
 
     // After a push (create or update), remember the page id + the remote
@@ -489,6 +534,7 @@ QtObject {
         var t;
         if (loc) {
             t = loc.arr[loc.i];
+            var prevCat   = t.category;
             t.title       = remote.title;
             t.description = remote.description;
             t.category    = remote.category | 0;
@@ -510,8 +556,11 @@ QtObject {
                 archived.unshift(t);
             } else if (!wantArchived && loc.archived) {
                 t.archivedAt = 0;
+                t.position = _endPosition(t.category, t.id);
                 archived.splice(loc.i, 1);
                 tasks.push(t);
+            } else if (!wantArchived && t.category !== prevCat) {
+                t.position = _endPosition(t.category, t.id);
             }
             if (database) database.saveTask(t, wantArchived);
             _bump();
@@ -537,6 +586,7 @@ QtObject {
             t.archivedAt = now;
             archived.unshift(t);
         } else {
+            t.position = _endPosition(t.category);
             tasks.push(t);
         }
         if (database) database.saveTask(t, !!remote.archived);

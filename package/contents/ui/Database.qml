@@ -48,6 +48,28 @@ QtObject {
         }
     }
 
+    // A millisecond timestamp as a plain number. NEVER `x | 0`: that
+    // truncates to 32 bits and an epoch in ms doesn't fit (it's > 2^31).
+    function _ms(v) {
+        var n = Math.floor(Number(v));
+        return isFinite(n) && n > 0 ? n : 0;
+    }
+
+    // Undo the old 32-bit truncation (see schema v6): the latest value ≤
+    // `upper` that matches `stored` in its low 32 bits, but not before
+    // `lower`. 0 stays 0 (unknown); a value that's already a plausible epoch
+    // (≥ 2000-01-01) is kept as is.
+    function _recoverMs(stored, upper, lower, now) {
+        var x = Number(stored) || 0;
+        if (x === 0) return 0;
+        if (x >= 946684800000) return Math.floor(x);
+        var M = 4294967296;
+        var u = ((x % M) + M) % M;
+        var c = upper - ((((upper - u) % M) + M) % M);
+        while (lower > 0 && c < lower && c + M <= now) c += M;
+        return c > 0 ? c : 0;
+    }
+
     function _migrate() {
         _conn.transaction(function(tx) {
             tx.executeSql(
@@ -158,6 +180,46 @@ QtObject {
                 tx.executeSql("UPDATE schema_version SET v=5");
                 v = 5;
             }
+            if (v < 6) {
+                // 1) Timestamps were written through `x | 0`, which truncates a
+                //    millisecond epoch (> 2^31) to 32 bits: only the low 32 bits
+                //    survived. The true value is stored (mod 2^32) + k·2^32. IDs
+                //    grow with creation, so walking tasks from the newest id to
+                //    the oldest and taking, for each, the latest candidate that
+                //    is not after the previous (newer) task rebuilds a
+                //    consistent timeline. Exact unless two consecutive tasks are
+                //    more than 2^32 ms (~49.7 days) apart.
+                // 2) Manual ordering: tasks.position, seeded per category in
+                //    the current (id) order.
+                tx.executeSql("ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0");
+                var now = Date.now();
+                var rows = tx.executeSql(
+                    "SELECT id, created_at, archived_at, updated_at, notion_synced_at " +
+                    "FROM tasks ORDER BY id DESC");
+                var anchor = now;
+                for (var r = 0; r < rows.rows.length; r++) {
+                    var row = rows.rows.item(r);
+                    var created = _recoverMs(row.created_at, anchor, 0, now);
+                    if (created > 0) anchor = Math.min(anchor, created);
+                    tx.executeSql(
+                        "UPDATE tasks SET created_at=?, archived_at=?, updated_at=?, notion_synced_at=? WHERE id=?",
+                        [created,
+                         _recoverMs(row.archived_at, now, created, now),
+                         _recoverMs(row.updated_at, now, created, now),
+                         _recoverMs(row.notion_synced_at, now, created, now),
+                         row.id]);
+                }
+                var act = tx.executeSql(
+                    "SELECT id, category FROM tasks WHERE archived=0 ORDER BY category, id");
+                var lastCat = null, pos = 0;
+                for (var a = 0; a < act.rows.length; a++) {
+                    var ar = act.rows.item(a);
+                    if (ar.category !== lastCat) { lastCat = ar.category; pos = 0; }
+                    tx.executeSql("UPDATE tasks SET position=? WHERE id=?", [pos++, ar.id]);
+                }
+                tx.executeSql("UPDATE schema_version SET v=6");
+                v = 6;
+            }
             // Future migrations: bump v and add ALTER TABLE / new tables.
         });
     }
@@ -232,13 +294,14 @@ QtObject {
             category: row.category | 0,
             priority: row.priority || "M",
             done: row.done !== 0,
-            archivedAt: row.archived_at | 0,
-            createdAt: row.created_at | 0,
+            archivedAt: _ms(row.archived_at),
+            createdAt: _ms(row.created_at),
             notionPageId: row.notion_page_id || "",
-            updatedAt: row.updated_at | 0,
+            updatedAt: _ms(row.updated_at),
             notionLastEdited: row.notion_last_edited || "",
-            notionSyncedAt: row.notion_synced_at | 0,
+            notionSyncedAt: _ms(row.notion_synced_at),
             jiraKey: row.jira_key || "",
+            position: row.position | 0,
             subtasks: []
         };
     }
@@ -250,8 +313,8 @@ QtObject {
         _conn.transaction(function(tx) {
             tx.executeSql(
                 "INSERT OR REPLACE INTO tasks " +
-                "(id, title, description, category, priority, done, archived, created_at, archived_at, notion_page_id, updated_at, notion_last_edited, notion_synced_at, jira_key) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "(id, title, description, category, priority, done, archived, created_at, archived_at, notion_page_id, updated_at, notion_last_edited, notion_synced_at, jira_key, position) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     t.id,
                     t.title || "",
@@ -260,13 +323,14 @@ QtObject {
                     t.priority || "M",
                     t.done ? 1 : 0,
                     isArchived ? 1 : 0,
-                    t.createdAt | 0,
-                    t.archivedAt | 0,
+                    _ms(t.createdAt),
+                    _ms(t.archivedAt),
                     t.notionPageId || "",
-                    t.updatedAt | 0,
+                    _ms(t.updatedAt),
                     t.notionLastEdited || "",
-                    t.notionSyncedAt | 0,
-                    t.jiraKey || ""
+                    _ms(t.notionSyncedAt),
+                    t.jiraKey || "",
+                    t.position | 0
                 ]);
             tx.executeSql("DELETE FROM subtasks WHERE task_id=?", [t.id]);
             var subs = t.subtasks || [];
@@ -277,6 +341,15 @@ QtObject {
                     "VALUES (?, ?, ?, ?, ?, ?)",
                     [s.id, t.id, s.title || "", s.priority || "M", s.done ? 1 : 0, i]);
             }
+        });
+    }
+
+    // Persist the manual order: [{ id, position }] in one transaction.
+    function setTaskPositions(list) {
+        if (!ready) return;
+        _conn.transaction(function(tx) {
+            for (var i = 0; i < list.length; i++)
+                tx.executeSql("UPDATE tasks SET position=? WHERE id=?", [list[i].position | 0, list[i].id]);
         });
     }
 
@@ -321,7 +394,7 @@ QtObject {
                 var iss = issues[i];
                 tx.executeSql(
                     "INSERT INTO jira_cache (instance, issue_key, data, fetched_at) VALUES (?, ?, ?, ?)",
-                    [inst, iss.key || ("?" + i), JSON.stringify(iss), fetchedAt | 0]);
+                    [inst, iss.key || ("?" + i), JSON.stringify(iss), _ms(fetchedAt)]);
             }
         });
     }
@@ -355,7 +428,7 @@ QtObject {
                 var it = items[i];
                 tx.executeSql(
                     "INSERT INTO gh_cache (item_id, data, fetched_at) VALUES (?, ?, ?)",
-                    [it.id || ("?" + i), JSON.stringify(it), fetchedAt | 0]);
+                    [it.id || ("?" + i), JSON.stringify(it), _ms(fetchedAt)]);
             }
         });
     }
