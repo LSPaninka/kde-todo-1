@@ -31,6 +31,10 @@ del diálogo de configuración):
   Click en una incidencia abre un **modal de detalle** (tipo, prioridad,
   padre, asignado, tiempos, descripción y **comentarios**). El color de
   cada etiqueta de estado es configurable (pestaña *Estados Jira*).
+  **Click derecho → «Pasar a TEST QA»** lleva la subtarea por cada estado de
+  una ruta configurable. Las subtareas de una HU de tipo *Error* se resaltan en
+  rojo tenue y las que mencionan *Sprint* (palabras y color configurables) en
+  cian; cada tarjeta muestra cuándo se creó y hace cuánto.
   Detalles, JQL de ejemplo y notas de seguridad en
   [`docs/JIRA.md`](docs/JIRA.md).
 - **GitHub Projects**: vista de **solo lectura** de los ítems de un

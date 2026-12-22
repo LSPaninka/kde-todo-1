@@ -37,6 +37,28 @@ Item {
     readonly property real _tabWidth:
         ((view.width - 2 * Kirigami.Units.smallSpacing) - (_showHu ? _huW : 0) - (_showHechas ? _hechasW : 0)) / Math.max(1, categoryCount)
 
+    // Ticks every minute so the rows' "hace 2d y 6h" stays current.
+    property real now: Date.now()
+    Timer {
+        interval: 60 * 1000
+        running: true
+        repeat: true
+        onTriggered: view.now = Date.now()
+    }
+
+    // The "Pasar a TEST QA" result stays in the header for a while.
+    Timer {
+        id: opClearTimer
+        interval: 12000
+        onTriggered: if (view.jira) view.jira.clearOp()
+    }
+    Connections {
+        target: view.jira || null
+        function onOpRunningChanged() {
+            if (!view.jira.opRunning && view.jira.opMessage) opClearTimer.restart();
+        }
+    }
+
     // Per-tab client-side search (filters the current tab's list).
     property string searchText: ""
     function _filterIssues(arr) {
@@ -145,6 +167,7 @@ Item {
                 Layout.fillWidth: true
                 text: {
                     if (!jira) return "";
+                    if (jira.opMessage) return jira.opMessage;
                     if (jira.loading) return i18n("Cargando…");
                     if (jira.lastError) return jira.lastError;
                     if (jira.lastFetchedAt > 0)
@@ -155,9 +178,12 @@ Item {
                 }
                 elide: Text.ElideRight
                 opacity: 0.7
-                color: jira && jira.lastError
-                       ? Kirigami.Theme.negativeTextColor
-                       : Kirigami.Theme.textColor
+                color: jira && jira.opMessage
+                       ? (jira.opIsError ? Kirigami.Theme.negativeTextColor
+                                         : (jira.opRunning ? Kirigami.Theme.textColor
+                                                           : Kirigami.Theme.positiveTextColor))
+                       : (jira && jira.lastError ? Kirigami.Theme.negativeTextColor
+                                                 : Kirigami.Theme.textColor)
             }
             PlasmaComponents3.ToolButton {
                 icon.name: "view-refresh"
@@ -287,9 +313,15 @@ Item {
                                 width: huList.width
                                 implicitHeight: huRow.implicitHeight + Kirigami.Units.smallSpacing * 2
                                 radius: 4
-                                color: huMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.04)
+                                // Error/Bug user stories and highlight words, like the issue rows.
+                                readonly property string hlKind: jira ? (view._v, jira.highlightFor(modelData)) : ""
+                                readonly property color hlColor: hlKind ? jira.highlightColor(hlKind) : "transparent"
+                                color: hlKind
+                                       ? Qt.rgba(hlColor.r, hlColor.g, hlColor.b, huMouse.containsMouse ? 0.22 : 0.14)
+                                       : (huMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.04))
                                 border.width: 1
-                                border.color: Qt.rgba(1, 1, 1, 0.08)
+                                border.color: hlKind ? Qt.rgba(hlColor.r, hlColor.g, hlColor.b, 0.45)
+                                                     : Qt.rgba(1, 1, 1, 0.08)
 
                                 MouseArea {
                                     id: huMouse
@@ -365,6 +397,7 @@ Item {
                                 issue: modelData
                                 jira: view.jira
                                 cfgPrefix: view.cfgPrefix
+                                now: view.now
                                 onActivated: function(iss) { issueDialog.openFor(iss); }
                             }
 
@@ -410,6 +443,7 @@ Item {
                                 issue: modelData
                                 jira: view.jira
                                 cfgPrefix: view.cfgPrefix
+                                now: view.now
                                 onActivated: function(iss) { issueDialog.openFor(iss); }
                             }
 

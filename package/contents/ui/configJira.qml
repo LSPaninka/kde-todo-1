@@ -12,6 +12,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import QtQuick.Dialogs as Dialogs
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
 
@@ -29,6 +30,11 @@ KCM.SimpleKCM {
     property var cfg_jiraSprintFieldDefault
     property var cfg_jiraShowHuTabDefault
     property var cfg_jiraShowHechasTabDefault
+    property var cfg_jiraQaRouteDefault
+    property var cfg_jiraHighlightBugsDefault
+    property var cfg_jiraHighlightWordsEnabledDefault
+    property var cfg_jiraHighlightWordsDefault
+    property var cfg_jiraHighlightColorDefault
     property var cfg_jiraDebugDefault
     property var cfg_jiraRemainingModeDefault
 
@@ -42,11 +48,22 @@ KCM.SimpleKCM {
     property alias  cfg_jiraCategoryCount:   catCountSpin.value
     property alias  cfg_jiraSprintField:     sprintFieldField.text
     property alias  cfg_jiraShowHuTab:       huTabCheck.checked
+    property alias  cfg_jiraQaRoute:              qaRouteField.text
+    property alias  cfg_jiraHighlightBugs:        hlBugsCheck.checked
+    property alias  cfg_jiraHighlightWordsEnabled: hlWordsCheck.checked
+    property alias  cfg_jiraHighlightWords:       hlWordsField.text
+    property string cfg_jiraHighlightColor:       "#00bcd4"
     property alias  cfg_jiraShowHechasTab:   hechasTabCheck.checked
     property alias  cfg_jiraDebug:           debugCheck.checked
 
     // Scalar string bound manually via the ComboBox below (see onActivated).
     property string cfg_jiraRemainingMode: "calculated"
+
+    Dialogs.ColorDialog {
+        id: hlColorDlg
+        title: i18n("Color de resaltado")
+        onAccepted: page.cfg_jiraHighlightColor = selectedColor.toString()
+    }
 
     // -------- Test machinery --------
     // Basic-auth header value. Base64 of the UTF-8 bytes of "user:pass"
@@ -209,6 +226,68 @@ KCM.SimpleKCM {
                 id: hechasTabCheck
                 Kirigami.FormData.label: i18n("Pestaña Hechas:")
                 text: i18n("Mostrar la pestaña «Hechas» (mis subtareas finalizadas)")
+            }
+
+            // -------- Workflow + highlights --------
+            Item {
+                Kirigami.FormData.isSection: true
+                Kirigami.FormData.label: i18n("Flujo y resaltados")
+            }
+
+            TextField {
+                id: qaRouteField
+                Kirigami.FormData.label: i18n("Ruta a TEST QA:")
+                Layout.fillWidth: true
+                placeholderText: "EN CURSO > TEST DEV > OK TEST DEV > TEST QA"
+            }
+            Label {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 420
+                wrapMode: Text.WordWrap
+                opacity: 0.65
+                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                text: i18n("Click derecho → «Pasar a …» mueve la subtarea por cada estado de la ruta, "
+                         + "de a una transición, hasta el último. Si está en un estado fuera de la "
+                         + "ruta, arranca por el primero.")
+            }
+
+            CheckBox {
+                id: hlBugsCheck
+                Kirigami.FormData.label: i18n("Errores:")
+                text: i18n("Resaltar en rojo tenue las incidencias de tipo Error / Bug y las subtareas de una HU de ese tipo")
+            }
+
+            CheckBox {
+                id: hlWordsCheck
+                Kirigami.FormData.label: i18n("Palabras:")
+                text: i18n("Resaltar las incidencias cuyo título contiene:")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                enabled: hlWordsCheck.checked
+                TextField {
+                    id: hlWordsField
+                    Layout.fillWidth: true
+                    placeholderText: i18n("Sprint; Ceremonias")
+                }
+                Rectangle {
+                    id: hlSwatch
+                    width: 28
+                    height: 28
+                    radius: 4
+                    color: page.cfg_jiraHighlightColor || "#00bcd4"
+                    border.color: Qt.darker(color, 1.5)
+                    border.width: 1
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: { hlColorDlg.selectedColor = hlSwatch.color; hlColorDlg.open(); }
+                    }
+                }
+                Button {
+                    text: i18n("Color…")
+                    onClicked: { hlColorDlg.selectedColor = hlSwatch.color; hlColorDlg.open(); }
+                }
             }
 
             CheckBox {

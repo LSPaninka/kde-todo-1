@@ -67,6 +67,12 @@ QtObject {
     // Emitted by requestCategory(); JiraView listens and switches tabs.
     signal categoryRequested(int index)
 
+    // Transient message about a running/finished multi-step operation (the
+    // "Pasar a TEST QA" walk). JiraView shows it in its header.
+    property string opMessage: ""
+    property bool opIsError: false
+    property bool opRunning: false
+
     property var _refreshTimer: Timer {
         repeat: true
         running: false
@@ -254,7 +260,7 @@ QtObject {
         _bump();
 
         var sprintField = (pc[cfgPrefix+"SprintField"] || "").trim();
-        var fields = "summary,status,priority,issuetype,parent,updated,timetracking";
+        var fields = "summary,status,priority,issuetype,parent,created,updated,timetracking";
         if (sprintField) fields += "," + sprintField;
         // /rest/api/3/search was removed in 2025; /rest/api/3/search/jql is
         // the replacement. The new endpoint returns at most `maxResults`
@@ -505,6 +511,156 @@ QtObject {
     //   POST /rest/api/3/issue/{key}/transitions  → apply one
     // ------------------------------------------------------------------
 
+    // ------------------------------------------------------------------
+    // "Pasar a TEST QA": walk the workflow one transition at a time.
+    // ------------------------------------------------------------------
+    // The route is configurable (<prefix>QaRoute, statuses separated by ">",
+    // "," or ";"). Jira only exposes the transitions available from the
+    // CURRENT status, so the walk is: find where the issue is on the route,
+    // ask Jira for its transitions, take the one into the NEXT status of the
+    // route, repeat — the sub-task goes through every status on the way.
+    // An issue whose status isn't on the route (POR HACER, CORREGIR, a
+    // "… BLOQUEADO" state) re-enters it at the furthest route status Jira
+    // offers from there (e.g. TEST QA BLOQUEADO → TEST QA, TEST DEV
+    // BLOQUEADO → TEST DEV, POR HACER → EN CURSO).
+
+    readonly property string _defaultQaRoute: "EN CURSO > TEST DEV > OK TEST DEV > TEST QA"
+
+    function qaRoute() {
+        var raw = _cfg("QaRoute");
+        if (raw === undefined || raw === null || String(raw).trim() === "") raw = _defaultQaRoute;
+        return String(raw).split(/\s*[>,;]\s*/).map(function(x) { return x.trim(); })
+                          .filter(function(x) { return x.length > 0; });
+    }
+    function qaTarget() {
+        var r = qaRoute();
+        return r.length ? r[r.length - 1] : "";
+    }
+    function _statusKey(name) { return String(name || "").trim().toLowerCase(); }
+    function _routeIndex(route, status) {
+        for (var i = 0; i < route.length; i++)
+            if (_statusKey(route[i]) === _statusKey(status)) return i;
+        return -1;
+    }
+
+    // Offer the action unless the issue is already there or finished.
+    function canMoveToQa(issue) {
+        if (!issue || !issue.key || qaRoute().length === 0) return false;
+        if (issue.statusCat === "done") return false;
+        return _statusKey(issue.statusName) !== _statusKey(qaTarget());
+    }
+
+    function _setOp(msg, isError, running) {
+        opMessage = msg;
+        opIsError = !!isError;
+        opRunning = !!running;
+        _bump();
+    }
+    function clearOp() { if (!opRunning) _setOp("", false, false); }
+
+    // cb(ok, message)
+    function moveToQa(issue, cb) {
+        cb = cb || function() {};
+        if (opRunning) { cb(false, qsTr("Ya hay un cambio de estado en curso.")); return; }
+        var route = qaRoute();
+        var target = qaTarget();
+        var key = issue.key;
+        var path = [issue.statusName];
+        var guard = 0;
+
+        function finish(ok, msg) {
+            store._setOp(msg, !ok, false);
+            store._log("moveToQa " + key + ": " + msg);
+            store.fetch();              // the status changed (maybe partially)
+            cb(ok, msg);
+        }
+
+        function step(current) {
+            if (store._statusKey(current) === store._statusKey(target)) {
+                finish(true, qsTr("%1 pasó a %2 (%3)").arg(key).arg(target).arg(path.join(" → ")));
+                return;
+            }
+            if (++guard > route.length + 1) {
+                finish(false, qsTr("%1: demasiados pasos, se detuvo en %2.").arg(key).arg(current));
+                return;
+            }
+            var idx = store._routeIndex(route, current);
+            var next = idx >= 0 ? route[idx + 1] : "";
+            store._setOp(next ? qsTr("%1: %2 → %3…").arg(key).arg(current).arg(next)
+                              : qsTr("%1: buscando cómo volver a la ruta desde %2…").arg(key).arg(current),
+                         false, true);
+            store.fetchTransitions(key, function(ok, arr) {
+                if (!ok) {
+                    finish(false, qsTr("%1: no se pudieron leer las transiciones desde %2.").arg(key).arg(current));
+                    return;
+                }
+                var tr = null;
+                if (idx >= 0) {
+                    // On the route: strictly the next status.
+                    for (var j = 0; j < arr.length; j++)
+                        if (store._statusKey(arr[j].toStatus) === store._statusKey(next)) { tr = arr[j]; break; }
+                } else {
+                    // Off the route: re-enter at the furthest route status offered.
+                    var best = -1;
+                    for (var k = 0; k < arr.length; k++) {
+                        var ri = store._routeIndex(route, arr[k].toStatus);
+                        if (ri > best) { best = ri; tr = arr[k]; }
+                    }
+                    if (tr) next = route[best];
+                }
+                if (!tr) {
+                    finish(false, next
+                        ? qsTr("%1: desde %2 no hay transición a %3 (se detuvo ahí).").arg(key).arg(current).arg(next)
+                        : qsTr("%1: desde %2 no hay transición a ningún estado de la ruta.").arg(key).arg(current));
+                    return;
+                }
+                store.transitionIssue(key, tr.id, function(ok2, err) {
+                    if (!ok2) {
+                        finish(false, qsTr("%1: falló %2 → %3: %4").arg(key).arg(current).arg(next).arg(err));
+                        return;
+                    }
+                    path.push(tr.toStatus || next);
+                    step(tr.toStatus || next);
+                });
+            });
+        }
+
+        step(issue.statusName);
+    }
+
+    // ------------------------------------------------------------------
+    // Row highlights
+    // ------------------------------------------------------------------
+    // "bug":  the issue (or its parent user story) is an Error / Bug.
+    // "word": the summary contains one of <prefix>HighlightWords.
+    // ""    : no highlight. "bug" wins when both apply.
+
+    function isBugType(name) {
+        return /^(error|bug)\b/i.test(String(name || "").trim());
+    }
+    function _highlightWords() {
+        var raw = _cfg("HighlightWords");
+        if (raw === undefined || raw === null) raw = "Sprint";
+        return String(raw).split(/\s*[;,]\s*/).map(function(x) { return x.trim().toLowerCase(); })
+                          .filter(function(x) { return x.length > 0; });
+    }
+    function highlightFor(issue) {
+        if (!issue) return "";
+        if (_cfg("HighlightBugs") !== false &&
+            (isBugType(issue.issuetype) || isBugType(issue.parentIssuetype))) return "bug";
+        if (_cfg("HighlightWordsEnabled") !== false) {
+            var hay = String(issue.summary || "").toLowerCase();
+            var words = _highlightWords();
+            for (var i = 0; i < words.length; i++) if (hay.indexOf(words[i]) >= 0) return "word";
+        }
+        return "";
+    }
+    function highlightColor(kind) {
+        if (kind === "bug") return "#e74c3c";
+        if (kind === "word") return _cfg("HighlightColor") || "#00bcd4";
+        return "";
+    }
+
     function _jiraCreds() {
         if (!plasmoidApi) return null;
         var pc = plasmoidApi.configuration;
@@ -712,7 +868,8 @@ QtObject {
             var pk = issues[i].parentKey;
             if (!pk) continue;
             if (!map[pk]) {
-                map[pk] = { key: pk, summary: issues[i].parentSummary || "", count: 0 };
+                map[pk] = { key: pk, summary: issues[i].parentSummary || "",
+                            issuetype: issues[i].parentIssuetype || "", count: 0 };
                 order.push(pk);
             }
             map[pk].count++;
@@ -735,7 +892,7 @@ QtObject {
         var c = _jiraCreds();
         if (!c) { cb(false); return; }
         var max = Math.max(10, Math.min(200, _cfg("MaxResults") | 0 || 50));
-        var fields = "summary,status,priority,issuetype,parent,updated,timetracking";
+        var fields = "summary,status,priority,issuetype,parent,created,updated,timetracking";
         var jql = "assignee = currentUser() AND statusCategory = Done ORDER BY updated DESC";
         var url = c.site + "/rest/api/3/search/jql?jql=" + encodeURIComponent(jql) +
                   "&maxResults=" + max + "&fields=" + fields;
@@ -1202,6 +1359,10 @@ QtObject {
         if (parent && parent.fields && parent.fields.summary) {
             parentSummary = parent.fields.summary;
         }
+        // Sub-tasks get the parent's issuetype in parent.fields (used to
+        // tint sub-tasks of an "Error"/bug user story).
+        var parentType = (parent && parent.fields && parent.fields.issuetype)
+                         ? (parent.fields.issuetype.name || "") : "";
         return {
             key: raw.key || "",
             summary: f.summary || "",
@@ -1214,9 +1375,11 @@ QtObject {
             isSubtask: !!it.subtask,
             parentKey: parent ? (parent.key || "") : "",
             parentSummary: parentSummary,
+            parentIssuetype: parentType,
             // Time tracking (seconds) for the per-card progress bar.
             originalSec: tt.originalEstimateSeconds | 0,
             spentSec: tt.timeSpentSeconds | 0,
+            created: f.created || "",
             updated: f.updated || "",
             url: site + "/browse/" + (raw.key || "")
         };

@@ -11,6 +11,27 @@ El plasmoide *Categorized ToDo* tiene dos modos:
 Este documento explica cómo configurar el modo Jira, qué hace cada
 opción y consideraciones de seguridad.
 
+> **Novedades (v2.2):**
+> - **Click derecho → «Pasar a TEST QA»**: mueve la subtarea por **cada estado**
+>   de una ruta configurable (*Ruta a TEST QA*, por defecto
+>   `EN CURSO > TEST DEV > OK TEST DEV > TEST QA`), de a una transición: pide a
+>   Jira las transiciones disponibles desde el estado actual, toma la que va al
+>   siguiente estado de la ruta y repite hasta el último. Si la subtarea está en
+>   un estado **fuera de la ruta** (POR HACER, CORREGIR, «… BLOQUEADO») vuelve a
+>   entrar por el estado de la ruta más avanzado que Jira ofrezca (p. ej.
+>   TEST QA BLOQUEADO → TEST QA). El progreso y el resultado se ven en el
+>   encabezado; si una transición falla (p. ej. un campo obligatorio), se detiene
+>   ahí y muestra el motivo que da Jira. No se ofrece si ya está en el destino o
+>   en una categoría «Hecho».
+> - **Resaltados**: rojo tenue para las incidencias de tipo **Error / Bug** y las
+>   subtareas cuya HU (padre) es de ese tipo — también en la pestaña **HU** —; y
+>   un color configurable (cian por defecto) para las que tienen en el título
+>   alguna de las *palabras* configuradas (por defecto `Sprint`, separadas por
+>   `;`). Si aplican ambos, gana el rojo. Todo se configura en *Jira → Flujo y
+>   resaltados* (por instancia).
+> - Cada tarjeta muestra a la derecha **cuándo se creó** (`22/12 10:30`) y, abajo,
+>   **hace cuánto** (`hace 2d y 6h`), actualizado cada minuto.
+
 > **Novedades (v1.9):**
 > - **Buscador** debajo de la barra de pestañas (ancho completo) que filtra
 >   las subtareas de la pestaña activa por código/nombre/estado.

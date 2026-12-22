@@ -203,6 +203,26 @@
             <label>Show the "Hechas" tab (my finished sub-tasks)</label>
             <default>true</default>
         </entry>
+        <entry name="jiraQaRoute" type="String">
+            <label>"Pasar a TEST QA" route: statuses in order, separated by "&gt;". The sub-task is moved one transition at a time through each of them; the last one is the target.</label>
+            <default>EN CURSO &gt; TEST DEV &gt; OK TEST DEV &gt; TEST QA</default>
+        </entry>
+        <entry name="jiraHighlightBugs" type="Bool">
+            <label>Tint issues (and sub-tasks of user stories) whose type is Error / Bug in soft red.</label>
+            <default>true</default>
+        </entry>
+        <entry name="jiraHighlightWordsEnabled" type="Bool">
+            <label>Tint issues whose summary contains one of the highlight words.</label>
+            <default>true</default>
+        </entry>
+        <entry name="jiraHighlightWords" type="String">
+            <label>Highlight words, separated by ";" (case-insensitive).</label>
+            <default>Sprint</default>
+        </entry>
+        <entry name="jiraHighlightColor" type="String">
+            <label>Tint color for the highlight words.</label>
+            <default>#00bcd4</default>
+        </entry>
 
         <entry name="jiraDebug" type="Bool">
             <label>Log Jira fetch / parse / filter details to plasmashell stdout</label>
@@ -288,6 +308,26 @@
         <entry name="jira2ShowHechasTab" type="Bool">
             <label>Show the Jira 2 "Hechas" tab (my finished sub-tasks)</label>
             <default>true</default>
+        </entry>
+        <entry name="jira2QaRoute" type="String">
+            <label>Jira 2: "Pasar a TEST QA" route: statuses in order, separated by "&gt;". The sub-task is moved one transition at a time through each of them; the last one is the target.</label>
+            <default>EN CURSO &gt; TEST DEV &gt; OK TEST DEV &gt; TEST QA</default>
+        </entry>
+        <entry name="jira2HighlightBugs" type="Bool">
+            <label>Jira 2: Tint issues (and sub-tasks of user stories) whose type is Error / Bug in soft red.</label>
+            <default>true</default>
+        </entry>
+        <entry name="jira2HighlightWordsEnabled" type="Bool">
+            <label>Jira 2: Tint issues whose summary contains one of the highlight words.</label>
+            <default>true</default>
+        </entry>
+        <entry name="jira2HighlightWords" type="String">
+            <label>Jira 2: Highlight words, separated by ";" (case-insensitive).</label>
+            <default>Sprint</default>
+        </entry>
+        <entry name="jira2HighlightColor" type="String">
+            <label>Jira 2: Tint color for the highlight words.</label>
+            <default>#00bcd4</default>
         </entry>
         <entry name="jira2Debug" type="Bool">
             <label>Log Jira 2 fetch / parse / filter details to plasmashell stdout</label>

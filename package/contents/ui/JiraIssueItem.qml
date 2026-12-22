@@ -7,7 +7,13 @@
  *
  * Left click: open the detail modal (via the `activated` signal).
  * Right click: context menu to change the issue's status (available
- * transitions) or open it in Jira.
+ * transitions), walk it to TEST QA through every status of the configured
+ * route ("Pasar a …", JiraStore.moveToQa) or open it in Jira.
+ *
+ * The row is tinted soft red for Error/Bug issues (or sub-tasks of an Error
+ * user story) and in the configured color when the summary has one of the
+ * highlight words (JiraStore.highlightFor). On the right: when it was
+ * created and how long ago ("22/12 10:30" over "hace 2d y 6h").
  */
 
 import QtQuick
@@ -27,16 +33,48 @@ Rectangle {
     // Emitted on left click; JiraView opens the detail modal.
     signal activated(var issue)
 
+    // "Now", ticked every minute by JiraView so the relative age stays fresh.
+    property real now: Date.now()
+
+    // Highlight tint ("" = none).
+    readonly property string _hlKind: jira ? (jira.version, jira.highlightFor(issue)) : ""
+    readonly property color _hlColor: _hlKind ? jira.highlightColor(_hlKind) : "transparent"
+
+    function _createdMs() {
+        if (!issue || !issue.created) return NaN;
+        return new Date(issue.created).getTime();
+    }
+    function _createdText() {
+        var t = _createdMs();
+        return isNaN(t) ? "" : Qt.locale().toString(new Date(t), "dd/MM hh:mm");
+    }
+    // "hace 2d y 6h" / "hace 5h y 10m" / "hace 25m".
+    function _ageText() {
+        var t = _createdMs();
+        if (isNaN(t)) return "";
+        var mins = Math.floor((now - t) / 60000);
+        if (mins < 1) return i18n("recién");
+        var d = Math.floor(mins / 1440);
+        var h = Math.floor((mins % 1440) / 60);
+        var m = mins % 60;
+        if (d > 0) return h > 0 ? i18n("hace %1d y %2h", d, h) : i18n("hace %1d", d);
+        if (h > 0) return m > 0 ? i18n("hace %1h y %2m", h, m) : i18n("hace %1h", h);
+        return i18n("hace %1m", m);
+    }
+
     // Right-click menu state (transitions fetched lazily).
     property var _transitions: []
     property bool _transitionsLoading: false
 
     width: parent ? parent.width : 0
-    implicitHeight: col.implicitHeight + Kirigami.Units.smallSpacing * 2
+    implicitHeight: outer.implicitHeight + Kirigami.Units.smallSpacing * 2
     radius: 4
-    color: cardMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.04)
+    color: _hlKind
+           ? Qt.rgba(_hlColor.r, _hlColor.g, _hlColor.b, cardMouse.containsMouse ? 0.22 : 0.14)
+           : (cardMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.04))
     border.width: 1
-    border.color: Qt.rgba(1, 1, 1, 0.08)
+    border.color: _hlKind ? Qt.rgba(_hlColor.r, _hlColor.g, _hlColor.b, 0.45)
+                          : Qt.rgba(1, 1, 1, 0.08)
 
     // -------- Consumed-hours helpers (calculated strategy) --------
     // remaining = max(0, original - spent), so consumed = min(spent, original)
@@ -206,6 +244,18 @@ Rectangle {
             }
         }
 
+        // Walk the sub-task to the end of the configured route (TEST QA),
+        // one transition per status.
+        QQC2.MenuItem {
+            readonly property bool can: (jira ? (jira.version, jira.canMoveToQa(issue)) : false)
+            visible: can
+            height: visible ? implicitHeight : 0
+            enabled: jira && !jira.opRunning
+            text: jira ? i18n("Pasar a %1", jira.qaTarget()) : ""
+            icon.name: "go-next-skip"
+            onTriggered: { if (jira && issue) jira.moveToQa(issue, null); }
+        }
+
         QQC2.MenuSeparator {}
 
         QQC2.MenuItem {
@@ -215,15 +265,19 @@ Rectangle {
         }
     }
 
-    ColumnLayout {
+    RowLayout {
+      id: outer
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.leftMargin: Kirigami.Units.smallSpacing
+      anchors.rightMargin: Kirigami.Units.smallSpacing
+      anchors.topMargin: Kirigami.Units.smallSpacing
+      spacing: Kirigami.Units.smallSpacing
+
+      ColumnLayout {
         id: col
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.leftMargin: Kirigami.Units.smallSpacing
-        anchors.rightMargin: Kirigami.Units.smallSpacing
-        anchors.topMargin: Kirigami.Units.smallSpacing
-        anchors.bottomMargin: Kirigami.Units.smallSpacing
+        Layout.fillWidth: true
         spacing: 2
 
         // -------- Header row --------
@@ -339,5 +393,25 @@ Rectangle {
                 opacity: 0.7
             }
         }
+    }
+
+      // -------- Created: date over relative age --------
+      ColumnLayout {
+        visible: item._createdText().length > 0
+        Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+        spacing: 0
+        PlasmaComponents3.Label {
+            Layout.alignment: Qt.AlignRight
+            text: item._createdText()
+            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+            opacity: 0.8
+        }
+        PlasmaComponents3.Label {
+            Layout.alignment: Qt.AlignRight
+            text: item._ageText()
+            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+            opacity: 0.55
+        }
+      }
     }
 }

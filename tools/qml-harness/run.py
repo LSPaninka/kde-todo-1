@@ -72,6 +72,7 @@ class FakeJira(BaseHTTPRequestHandler):
                     "summary": s, "status": {"name": st, "statusCategory": {"key": cat}},
                     "priority": {"name": pr}, "issuetype": {"name": t, "subtask": sub},
                     "updated": "2026-10-01T10:00:00.000+0000",
+                    "created": "2026-09-29T14:30:00.000+0000",
                     "timetracking": {"originalEstimateSeconds": 14400, "timeSpentSeconds": 3600,
                                      "remainingEstimateSeconds": 10800},
                     "timeoriginalestimate": 14400, "timeestimate": 10800,

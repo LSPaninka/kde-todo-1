@@ -7,3 +7,4 @@ CheckBox 1.0 CheckBox.qml
 ComboBox 1.0 ComboBox.qml
 BusyIndicator 1.0 BusyIndicator.qml
 ToolTip 1.0 ToolTip.qml
+TextArea 1.0 TextArea.qml
