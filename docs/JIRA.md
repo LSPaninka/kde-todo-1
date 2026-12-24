@@ -11,6 +11,15 @@ El plasmoide *Categorized ToDo* tiene dos modos:
 Este documento explica cómo configurar el modo Jira, qué hace cada
 opción y consideraciones de seguridad.
 
+> **Novedades (v2.4):**
+> - **Shift + arrastrar** desde cualquier parte de la tarjeta la mueve (además
+>   de la manija ≡); sin Shift, el click sigue abriendo el detalle.
+> - **Arrastre en vivo**: la tarjeta sigue al puntero y las demás se corren con
+>   una animación para hacerle lugar; al soltar, se acomoda en su hueco.
+> - Botón a la izquierda de **Refrescar**: ordena la pestaña actual de la más
+>   nueva a la más antigua (por fecha de creación) y lo guarda como su orden.
+>   No aplica a la pestaña HU.
+
 > **Novedades (v2.3):**
 > - **Orden manual**: arrastrá la manija ≡ de cada tarjeta para reordenar las
 >   pestañas de categorías y «Hechas». El orden se guarda en SQLite por

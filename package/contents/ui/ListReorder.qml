@@ -1,114 +1,134 @@
 /*
- * ListReorder.qml - drag-to-reorder controller for a ListView whose model is
- * a plain JS array (the stores' style).
+ * ListReorder.qml - live drag-to-reorder controller for a ListView whose
+ * model is a plain JS array (the stores' style).
  *
- * Declare it INSIDE the ListView (it becomes part of the content, so the
- * insertion line scrolls with the rows) and give each delegate a
- * ReorderHandle pointing at it. While dragging nothing in the model changes —
- * reassigning the array would recreate the delegates and kill the drag —
- * only a highlight line shows where the row will land. On release it emits
- * moveRequested(from, to), with `to` being the row's final index; the view
- * applies it through its store, which persists the new order.
+ * Declare it INSIDE the ListView and give each delegate:
+ *   - a ReorderDragArea (the ≡ grip via ReorderHandle, and/or a Shift+drag
+ *     area over the whole row) pointing at it, and
+ *   - `transform: Translate { y: controller.offsetFor(index) }` (+ a
+ *     Behavior, see TaskItem / JiraIssueItem) and a raised z while dragged.
  *
- * Auto-scrolls when the pointer nears the top/bottom edge. Set `enabled:
- * false` to turn reordering off (e.g. while a search filter is active).
+ * While dragging, the grabbed row follows the pointer and the rows it passes
+ * slide out of the way — purely visual offsets: the model is NOT touched
+ * mid-drag (reassigning the JS array would rebuild the delegates and kill the
+ * drag). On release the grabbed row glides into its slot, and only then
+ * moveRequested(from, to) is emitted; the view applies it through its store,
+ * whose new order matches what's already on screen, so nothing jumps.
+ *
+ * Auto-scrolls near the top/bottom edge. `enabled: false` turns it off (e.g.
+ * while a search filter is active).
  */
 
 import QtQuick
-import org.kde.kirigami as Kirigami
 
 Item {
     id: ctl
 
     property var listView
-    property bool active: fromIndex >= 0
+    readonly property bool active: fromIndex >= 0
     property int fromIndex: -1
-    property int toIndex: -1          // insertion slot, 0..count
-    property real _pointerY: 0        // content coordinates
+    property int toIndex: -1          // final index the grabbed row would take
+    property bool settling: false     // release animation running
+    property real _startY: 0          // content y where the drag started
+    property real _pointerY: 0        // current content y of the pointer
+    property real _rowStep: 0         // grabbed row height + spacing
+    property real _settleOffset: 0
+
+    // Duration of the slide / settle animations (ms); delegates use it too.
+    readonly property int animMs: 140
 
     signal moveRequested(int from, int to)
 
-    // Lives in the ListView's content item; doesn't take part in layout.
     x: 0
     y: 0
-    width: listView ? listView.width : 0
+    width: 0
     height: 0
-    z: 100
+
+    // Vertical offset to draw delegate `index` at, given the current drag.
+    function offsetFor(index) {
+        if (fromIndex < 0) return 0;
+        if (index === fromIndex) return settling ? _settleOffset : (_pointerY - _startY);
+        var to = toIndex;
+        if (to > fromIndex && index > fromIndex && index <= to) return -_rowStep;
+        if (to < fromIndex && index >= to && index < fromIndex) return _rowStep;
+        return 0;
+    }
+    function isDragged(index) { return fromIndex >= 0 && index === fromIndex; }
 
     function begin(index, contentY) {
-        if (!enabled || !listView) return;
-        fromIndex = index;
-        update(contentY);
-    }
-    function update(contentY) {
-        if (!active) return;
+        if (!enabled || !listView || settling) return;
+        var it = listView.itemAtIndex(index);
+        if (!it) return;
+        _rowStep = it.height + (listView.spacing || 0);
+        _startY = contentY;
         _pointerY = contentY;
-        toIndex = _slotAt(contentY);
+        fromIndex = index;
+        toIndex = index;
+    }
+
+    function update(contentY) {
+        if (fromIndex < 0 || settling) return;
+        _pointerY = contentY;
+        toIndex = _targetIndex();
         var viewY = contentY - listView.contentY;
         autoScroll.dir = viewY < 24 ? -1 : (viewY > listView.height - 24 ? 1 : 0);
     }
+
     function end() {
-        if (active && toIndex >= 0) {
-            var to = toIndex > fromIndex ? toIndex - 1 : toIndex;
-            var from = fromIndex;
-            cancel();
-            if (to !== from) moveRequested(from, to);
-            return;
-        }
-        cancel();
+        if (fromIndex < 0 || settling) return;
+        autoScroll.dir = 0;
+        // Glide the grabbed row into its slot, then commit.
+        _settleOffset = (toIndex - fromIndex) * _rowStep;
+        settling = true;
+        settleTimer.restart();
     }
+
     function cancel() {
+        settleTimer.stop();
+        autoScroll.dir = 0;
+        settling = false;
         fromIndex = -1;
         toIndex = -1;
-        autoScroll.dir = 0;
     }
 
-    // Insertion slot for a pointer at content-y `cy`: before the row under
-    // the pointer if it's in that row's upper half, after it otherwise.
-    function _slotAt(cy) {
-        if (!listView || listView.count === 0) return 0;
-        var idx = listView.indexAt(listView.width / 2, cy);
-        if (idx < 0) {
-            // In the spacing between two rows: slot right after the row above.
-            var above = listView.indexAt(listView.width / 2, cy - (listView.spacing || 0) - 1);
-            if (above >= 0) return above + 1;
-            var first = listView.itemAtIndex(0);
-            return (first && cy < first.y) ? 0 : listView.count;
+    // Where the grabbed row lands: compare its CENTER (as it's drawn now)
+    // with the other rows' centers, in their original layout positions.
+    function _targetIndex() {
+        var it = listView.itemAtIndex(fromIndex);
+        if (!it) return fromIndex;
+        var center = it.y + (_pointerY - _startY) + it.height / 2;
+        var target = fromIndex;
+        for (var i = fromIndex + 1; i < listView.count; i++) {
+            var o = listView.itemAtIndex(i);
+            if (!o || center < o.y + o.height / 2) break;
+            target = i;
         }
-        var it = listView.itemAtIndex(idx);
-        if (!it) return idx;
-        return cy < it.y + it.height / 2 ? idx : idx + 1;
-    }
-
-    function _slotY(slot) {
-        if (!listView || listView.count === 0) return 0;
-        var gap = (listView.spacing || 0) / 2;
-        if (slot < listView.count) {
-            var it = listView.itemAtIndex(slot);
-            return it ? it.y - gap - 1 : 0;
+        if (target === fromIndex) {
+            for (var j = fromIndex - 1; j >= 0; j--) {
+                var p = listView.itemAtIndex(j);
+                if (!p || center > p.y + p.height / 2) break;
+                target = j;
+            }
         }
-        var last = listView.itemAtIndex(listView.count - 1);
-        return last ? last.y + last.height + gap - 1 : 0;
+        return target;
     }
 
-    // A drop into the row's own slot (just above or below it) is a no-op.
-    readonly property bool _wouldMove:
-        active && toIndex >= 0 && toIndex !== fromIndex && toIndex !== fromIndex + 1
-
-    Rectangle {
-        visible: ctl._wouldMove
-        x: 0
-        y: ctl._wouldMove ? ctl._slotY(ctl.toIndex) : 0
-        width: ctl.width
-        height: 3
-        radius: 1.5
-        color: Kirigami.Theme.highlightColor
+    Timer {
+        id: settleTimer
+        interval: ctl.animMs + 20
+        onTriggered: {
+            var from = ctl.fromIndex, to = ctl.toIndex;
+            // Commit first: the store's new order rebuilds the delegates in
+            // exactly the positions now on screen; then clear the offsets.
+            if (to !== from && from >= 0) ctl.moveRequested(from, to);
+            ctl.cancel();
+        }
     }
 
     // The model must not change under a drag (delegates would be rebuilt).
     Connections {
         target: ctl.listView || null
-        function onModelChanged() { ctl.cancel(); }
+        function onModelChanged() { if (!ctl.settling) ctl.cancel(); }
     }
 
     Timer {
@@ -116,7 +136,7 @@ Item {
         property int dir: 0
         interval: 30
         repeat: true
-        running: ctl.active && dir !== 0
+        running: ctl.active && !ctl.settling && dir !== 0
         onTriggered: {
             var lv = ctl.listView;
             var maxY = Math.max(0, lv.contentHeight - lv.height);

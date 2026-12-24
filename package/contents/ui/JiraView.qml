@@ -59,6 +59,15 @@ Item {
         }
     }
 
+    // Order key of the selected tab: "cat<N>", "done" (Hechas) or "" (HU).
+    function _currentOrderTab() {
+        var i = tabs.currentIndex - _huOffset;
+        if (i < 0) return "";
+        if (i < categoryCount) return "cat" + i;
+        if (_showHechas && i === categoryCount) return "done";
+        return "";
+    }
+
     // Per-tab client-side search (filters the current tab's list).
     property string searchText: ""
     function _filterIssues(arr) {
@@ -184,6 +193,20 @@ Item {
                                                            : Kirigami.Theme.positiveTextColor))
                        : (jira && jira.lastError ? Kirigami.Theme.negativeTextColor
                                                  : Kirigami.Theme.textColor)
+            }
+            // Reorder the current tab newest → oldest (saved as its order).
+            // Not for the HU tab, which has no manual order.
+            PlasmaComponents3.ToolButton {
+                icon.name: "view-sort-descending"
+                enabled: jira && view._currentOrderTab() !== ""
+                onClicked: {
+                    var t = view._currentOrderTab();
+                    if (t === "done") jira.sortTabNewestFirst("done", jira.doneIssues);
+                    else if (t) jira.sortTabNewestFirst(t, jira.issuesByJiraCategory(parseInt(t.substring(3))));
+                }
+                PlasmaComponents3.ToolTip.text: i18n("Ordenar esta pestaña de la más nueva a la más antigua")
+                PlasmaComponents3.ToolTip.visible: hovered
+                PlasmaComponents3.ToolTip.delay: 500
             }
             PlasmaComponents3.ToolButton {
                 icon.name: "view-refresh"

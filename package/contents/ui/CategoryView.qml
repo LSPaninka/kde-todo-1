@@ -111,6 +111,15 @@ Item {
                 font.bold: true
                 elide: Text.ElideRight
             }
+            // Reorder the whole category newest → oldest (saved as the order).
+            PlasmaComponents3.ToolButton {
+                icon.name: "view-sort-descending"
+                enabled: view._allInCategory.length > 1
+                onClicked: view.store.sortCategoryNewestFirst(view.catIndex)
+                PlasmaComponents3.ToolTip.text: i18n("Ordenar de la más nueva a la más antigua")
+                PlasmaComponents3.ToolTip.visible: hovered
+                PlasmaComponents3.ToolTip.delay: 500
+            }
             // Expand / collapse all tasks (show/hide descriptions).
             PlasmaComponents3.ToolButton {
                 icon.name: "arrow-down-double"

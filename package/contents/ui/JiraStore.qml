@@ -664,6 +664,22 @@ QtObject {
         return fresh.concat(known);
     }
 
+    // Header button: order a tab newest → oldest by `created` (issues
+    // without a date go last) and save it as the tab's manual order.
+    function sortTabNewestFirst(tab, list) {
+        var arr = list.slice();
+        arr.sort(function(a, b) {
+            var ta = Date.parse(a.created || ""), tb = Date.parse(b.created || "");
+            ta = isNaN(ta) ? -Infinity : ta;
+            tb = isNaN(tb) ? -Infinity : tb;
+            return tb === ta ? 0 : (tb > ta ? 1 : -1);
+        });
+        var keys = arr.map(function(x) { return x.key; });
+        _orders[tab] = keys;
+        if (database && database.ready) database.setSetting(_sk("order." + tab), JSON.stringify(keys));
+        _bump();
+    }
+
     // Move row `from` to `to` in the tab's displayed (ordered) list and save
     // the whole resulting order (which also drops keys no longer listed).
     function moveIssue(tab, orderedKeys, from, to) {

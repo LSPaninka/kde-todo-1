@@ -94,8 +94,18 @@ Rectangle {
     implicitHeight: col.implicitHeight + Kirigami.Units.smallSpacing * 2
     radius: 4
     color: Qt.rgba(1, 1, 1, 0.04)
-    // The row being dragged fades while it's carried.
-    opacity: (reorder && reorder.fromIndex === rowIndex) ? 0.45 : 1.0
+    // Live drag (ListReorder): the grabbed row follows the pointer, the rows
+    // it passes slide out of the way; both animate except the grabbed row
+    // while it's being carried.
+    readonly property bool _dragged: !!reorder && reorder.isDragged(rowIndex)
+    z: _dragged ? 10 : 0
+    transform: Translate {
+        y: item.reorder ? item.reorder.offsetFor(item.rowIndex) : 0
+        Behavior on y {
+            enabled: !(item._dragged && !item.reorder.settling)
+            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+        }
+    }
     border.width: 1
     border.color: Qt.rgba(1, 1, 1, 0.08)
 
@@ -255,5 +265,27 @@ Rectangle {
                 }
             }
         }
+    }
+
+    // Outline on the row being carried.
+    Rectangle {
+        anchors.fill: parent
+        z: 19
+        visible: item._dragged
+        color: "transparent"
+        radius: item.radius
+        border.width: 2
+        border.color: Kirigami.Theme.highlightColor
+    }
+
+    // Shift + drag from anywhere on the row. Without Shift the press is
+    // rejected and reaches the buttons / checkbox / row click underneath.
+    ReorderDragArea {
+        anchors.fill: parent
+        z: 20
+        enabled: !!item.reorder
+        requireShift: true
+        controller: item.reorder
+        index: item.rowIndex
     }
 }

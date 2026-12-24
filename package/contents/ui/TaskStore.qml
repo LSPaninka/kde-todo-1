@@ -148,6 +148,24 @@ QtObject {
         return max + 1;
     }
 
+    // Header button: reorder a whole category newest → oldest (createdAt,
+    // then id, both descending) and persist it as the manual order.
+    function sortCategoryNewestFirst(catIndex) {
+        var list = tasksForCategory(catIndex);
+        list.sort(function(a, b) {
+            return ((Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)) || (b.id - a.id);
+        });
+        var changes = [];
+        for (var p = 0; p < list.length; p++) {
+            if (list[p].position !== p) {
+                list[p].position = p;
+                changes.push({ id: list[p].id, position: p });
+            }
+        }
+        if (database && changes.length) database.setTaskPositions(changes);
+        _bump();
+    }
+
     // Drag-to-reorder: move a task to `toIndex` within its category's list
     // (as returned by tasksForCategory) and renumber that category 0..n-1.
     // Ordering isn't a content edit, so updatedAt (Notion sync) isn't touched.
